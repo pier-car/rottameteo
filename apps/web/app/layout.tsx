@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Public_Sans } from "next/font/google";
+import Link from "next/link";
 
+import AuthNavLink from "@/components/AuthNavLink";
 import { ORGANIZATION_ID, SITE_URL, WEBSITE_ID } from "@/lib/site";
 
 import "./globals.css";
@@ -56,6 +58,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
         />
+        <header className="flex items-center justify-between border-b border-border px-6 py-4">
+          <Link href="/" className="font-medium">
+            Bollettino di Rotta
+          </Link>
+          <AuthNavLink />
+        </header>
         {children}
       </body>
     </html>

@@ -12,15 +12,23 @@ class Settings(BaseSettings):
     copernicusmarine_service_username: str = ""
     copernicusmarine_service_password: str = ""
     open_meteo_api_key: str = ""
+
+    # Stessa chiave di apps/web (BETTER_AUTH_SECRET): firma/verifica i cookie di sessione.
+    # Il prefisso del cookie ("bdr") è fissato nel codice sia qui (app/auth.py) sia in
+    # apps/web/lib/auth.ts: non è pensato per variare per ambiente, quindi non è qui.
+    better_auth_secret: str = ""
+
     upstash_redis_rest_url: str = ""
     upstash_redis_rest_token: str = ""
     healthchecks_ping_url: str = ""
     sentry_dsn: str = ""
     site_url: str = "http://localhost:3000"
     api_base_url: str = "http://localhost:8000"
+
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_price_pro: str = ""
+
     refresh_cron_utc: str = "07:30,13:30,21:30,01:30"
 
 

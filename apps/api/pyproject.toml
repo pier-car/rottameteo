@@ -12,6 +12,7 @@ dependencies = [
     "asyncpg>=0.30",
     "httpx>=0.28",
     "copernicusmarine>=2.4.1",
+    "stripe>=11.1",
 ]
 
 [project.optional-dependencies]

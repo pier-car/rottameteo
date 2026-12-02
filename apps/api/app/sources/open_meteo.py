@@ -114,6 +114,47 @@ async def fetch_marine(
 
 
 @dataclass(frozen=True)
+class CheckpointWind:
+    requested_name: str
+    hourly: dict[str, list[float | None]]
+    hourly_time: list[str]
+
+
+async def fetch_wind(
+    client: httpx.AsyncClient,
+    points: list[OpenMeteoRequestPoint],
+    forecast_days: int = 10,
+    timeout: float = 60.0,
+) -> list[CheckpointWind]:
+    """Vento a 10 m dall'API Forecast (ECMWF IFS + ICON, `best_match` di default):
+    il prodotto CMEMS wave e Open-Meteo Marine non includono il vento, serve una
+    sorgente atmosferica separata (API_RESEARCH.md §1.1)."""
+    params = {
+        "latitude": ",".join(str(p.lat) for p in points),
+        "longitude": ",".join(str(p.lon) for p in points),
+        "hourly": "wind_speed_10m,wind_gusts_10m,wind_direction_10m",
+        "forecast_days": str(forecast_days),
+        "timezone": "UTC",
+    }
+    resp = await client.get(FORECAST_URL, params=params, timeout=timeout)
+    resp.raise_for_status()
+    payload = resp.json()
+    served = payload if isinstance(payload, list) else [payload]
+
+    results = []
+    for point, loc in zip(points, served, strict=True):
+        hourly = loc.get("hourly", {})
+        results.append(
+            CheckpointWind(
+                requested_name=point.name,
+                hourly={k: v for k, v in hourly.items() if k != "time"},
+                hourly_time=hourly.get("time", []),
+            )
+        )
+    return results
+
+
+@dataclass(frozen=True)
 class CheckpointValidation:
     is_valid: bool
     elevation_ok: bool

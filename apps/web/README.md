@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bollettino di Rotta — Web
 
-## Getting Started
+Next.js 16.5, App Router. Vedi [`ARCHITECTURE.md`](../../ARCHITECTURE.md) alla radice
+del repo per il progetto completo, e la skill `.claude/skills/seo-rotte/` per gli
+invarianti delle pagine-rotta.
 
-First, run the development server:
+## Setup
+
+```bash
+npm install
+cp .env.example .env   # poi compila DATABASE_URL e BETTER_AUTH_SECRET
+npm run dev             # http://localhost:3000
+```
+
+`DATABASE_URL` e `BETTER_AUTH_SECRET` devono essere **identici** a quelli di `apps/api`:
+Better Auth vive in questo Postgres (vedi `apps/api/migrations/0002_better_auth_schema.sql`
+per lo schema) e FastAPI verifica le sue sessioni con lo stesso secret (`apps/api/app/auth.py`).
+
+## Comandi
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run build
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Cosa esiste già
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Pagine-rotta statiche (`app/rotte/[slug]`), homepage, `sitemap.ts`/`robots.ts` —
+  conformi alla skill `seo-rotte` (build verificata: SSG, non dinamica).
+- Autenticazione email+password con Better Auth (`lib/auth.ts`, `app/accedi`,
+  `app/account`) — nessun provider OAuth, costo zero.
+- Gestione alert e avvio del checkout Stripe (sandbox) dalla pagina `/account`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Cosa manca ancora
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Pagina `/fonti-dati` (linkata dalle pagine-rotta, non ancora scritta).
+- Pagina `/pro` dedicata con il dettaglio del piano (oggi il checkout parte da `/account`).
+- Non testato end-to-end: serve un `DATABASE_URL` reale per login/alert/billing
+  (senza, il backend risponde 503/401, non crasha — vedi `apps/api/README.md`).

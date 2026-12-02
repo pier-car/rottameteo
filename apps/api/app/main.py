@@ -5,6 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.accuratezza import router as accuratezza_router
+from app.api.alert import router as alert_router
+from app.api.billing import router as billing_router
 from app.api.rotte import router as rotte_router
 from app.api.salute import router as salute_router
 from app.config import get_settings
@@ -15,8 +17,11 @@ app = FastAPI(title="Bollettino di Rotta API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[get_settings().site_url],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
+    # Gli endpoint autenticati (alert, billing) leggono il cookie di sessione di
+    # Better Auth: senza allow_credentials il browser non lo manda cross-origin.
+    allow_credentials=True,
 )
 
 
@@ -29,3 +34,5 @@ async def _database_not_configured(request: Request, exc: DatabaseNotConfigured)
 app.include_router(salute_router)
 app.include_router(rotte_router)
 app.include_router(accuratezza_router)
+app.include_router(alert_router)
+app.include_router(billing_router)

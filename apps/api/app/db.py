@@ -5,6 +5,7 @@ il backend non parla mai con CMEMS/Open-Meteo a runtime: legge solo da qui (ARCH
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from functools import lru_cache
 
 from sqlalchemy.ext.asyncio import (
@@ -33,7 +34,19 @@ def get_engine() -> AsyncEngine:
     return create_async_engine(url, pool_pre_ping=True)
 
 
+@lru_cache
+def _session_factory() -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(get_engine(), expire_on_commit=False)
+
+
 async def get_session() -> AsyncIterator[AsyncSession]:
-    session_factory = async_sessionmaker(get_engine(), expire_on_commit=False)
-    async with session_factory() as session:
+    """Dependency FastAPI."""
+    async with _session_factory()() as session:
+        yield session
+
+
+@asynccontextmanager
+async def session_scope() -> AsyncIterator[AsyncSession]:
+    """Per codice fuori dalla dependency injection di FastAPI (job, script)."""
+    async with _session_factory()() as session:
         yield session
