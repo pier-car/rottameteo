@@ -1,0 +1,207 @@
+"""GET /api/v1/rotte, /api/v1/rotte/{slug}, /api/v1/rotte/{slug}/traversata.
+
+ARCHITECTURE.md §10. Il backend legge solo da Postgres (§1②): nessuna chiamata a
+Open-Meteo o CMEMS qui, solo query sui dati già materializzati dal job di refresh.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.comfort import COMFORT_INDEX_VERSION, comfort_label, comfort_level, effective_wave_height
+from app.db import get_session
+from app.sailing import CheckpointGeometry, build_crossing_timeline, interpolate_series
+
+router = APIRouter(prefix="/api/v1")
+
+
+@router.get("/rotte")
+async def list_rotte(session: AsyncSession = Depends(get_session)) -> list[dict]:
+    result = await session.execute(
+        text(
+            """
+            SELECT r.slug, r.display_name, r.direction,
+                   po.name AS origin_name, pd.name AS dest_name,
+                   c.distance_nm
+            FROM route r
+            JOIN port po ON po.id = r.origin_port_id
+            JOIN port pd ON pd.id = r.dest_port_id
+            JOIN corridor c ON c.id = r.corridor_id
+            WHERE r.active
+            ORDER BY r.slug
+            """
+        )
+    )
+    return [dict(row) for row in result.mappings().all()]
+
+
+@router.get("/rotte/{slug}")
+async def get_rotta(slug: str, session: AsyncSession = Depends(get_session)) -> dict:
+    route_row = await session.execute(
+        text(
+            """
+            SELECT r.slug, r.display_name, r.direction, r.corridor_id,
+                   po.name AS origin_name, pd.name AS dest_name,
+                   c.distance_nm, c.geometry_source
+            FROM route r
+            JOIN port po ON po.id = r.origin_port_id
+            JOIN port pd ON pd.id = r.dest_port_id
+            JOIN corridor c ON c.id = r.corridor_id
+            WHERE r.slug = :slug AND r.active
+            """
+        ),
+        {"slug": slug},
+    )
+    route = route_row.mappings().first()
+    if route is None:
+        raise HTTPException(status_code=404, detail="rotta non trovata")
+
+    checkpoints = await session.execute(
+        text(
+            """
+            SELECT seq, name, cumulative_nm, is_approximate,
+                   ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon
+            FROM checkpoint
+            WHERE corridor_id = :corridor_id AND active
+            ORDER BY seq
+            """
+        ),
+        {"corridor_id": route["corridor_id"]},
+    )
+    companies = await session.execute(
+        text(
+            """
+            SELECT c.name, rc.typical_duration_min, rc.season_start, rc.season_end
+            FROM route_company rc
+            JOIN company c ON c.id = rc.company_id
+            JOIN route r ON r.id = rc.route_id
+            WHERE r.slug = :slug
+            """
+        ),
+        {"slug": slug},
+    )
+
+    return {
+        **dict(route),
+        "checkpoints": [dict(c) for c in checkpoints.mappings().all()],
+        "companies": [dict(c) for c in companies.mappings().all()],
+    }
+
+
+@router.get("/rotte/{slug}/traversata")
+async def get_traversata(
+    slug: str,
+    partenza: datetime = Query(..., description="ISO8601, es. 2026-12-14T20:00:00Z"),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """La timeline di ARCHITECTURE.md §5: ETA per checkpoint, non l'ora di partenza
+    per tutti. Si calcola a richiesta — non si materializza (§5, ultimo paragrafo)."""
+    route_row = await session.execute(
+        text(
+            """
+            SELECT r.id, r.slug, r.display_name, r.corridor_id,
+                   (SELECT typical_duration_min FROM route_company rc
+                    WHERE rc.route_id = r.id ORDER BY typical_duration_min LIMIT 1) AS duration_min
+            FROM route r WHERE r.slug = :slug AND r.active
+            """
+        ),
+        {"slug": slug},
+    )
+    route = route_row.mappings().first()
+    if route is None:
+        raise HTTPException(status_code=404, detail="rotta non trovata")
+    if route["duration_min"] is None:
+        raise HTTPException(status_code=422, detail="nessuna durata tipica nota per questa rotta")
+
+    checkpoint_rows = await session.execute(
+        text(
+            """
+            SELECT id, seq, name, cumulative_nm,
+                   ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon
+            FROM checkpoint
+            WHERE corridor_id = :corridor_id AND active
+            ORDER BY seq
+            """
+        ),
+        {"corridor_id": route["corridor_id"]},
+    )
+    rows = checkpoint_rows.mappings().all()
+    if len(rows) < 2:
+        raise HTTPException(status_code=422, detail="corridoio senza checkpoint sufficienti")
+
+    geometries = [
+        CheckpointGeometry(
+            seq=r["seq"],
+            name=r["name"],
+            lat=r["lat"],
+            lon=r["lon"],
+            cumulative_nm=r["cumulative_nm"],
+        )
+        for r in rows
+    ]
+    timeline = build_crossing_timeline(geometries, partenza, route["duration_min"])
+    checkpoint_id_by_seq = {r["seq"]: r["id"] for r in rows}
+
+    legs = []
+    worst = None
+    for crossing in timeline:
+        checkpoint_id = checkpoint_id_by_seq[crossing.seq]
+        ensemble_rows = await session.execute(
+            text(
+                """
+                SELECT valid_time, wave_height, wave_peak_period, wave_direction,
+                       douglas_grade, confidence, confidence_reason, sources_used
+                FROM forecast_ensemble
+                WHERE checkpoint_id = :checkpoint_id
+                ORDER BY valid_time
+                """
+            ),
+            {"checkpoint_id": checkpoint_id},
+        )
+        series = ensemble_rows.mappings().all()
+
+        def _series(field: str, rows=series) -> list[tuple]:
+            return [(r["valid_time"], r[field]) for r in rows]
+
+        hs = interpolate_series(_series("wave_height"), crossing.eta)
+        tp = interpolate_series(_series("wave_peak_period"), crossing.eta)
+        wave_dir = interpolate_series(_series("wave_direction"), crossing.eta)
+
+        leg: dict = {
+            "seq": crossing.seq,
+            "name": crossing.name,
+            "cumulative_nm": crossing.cumulative_nm,
+            "eta": crossing.eta.isoformat(),
+            "true_heading_deg": crossing.true_heading_deg,
+            "wave_height": hs,
+            "wave_peak_period": tp,
+            "wave_direction": wave_dir,
+        }
+
+        heading = crossing.true_heading_deg
+        if hs is not None and tp is not None and wave_dir is not None and heading is not None:
+            theta = abs(wave_dir % 360 - heading % 360)
+            theta = min(theta, 360 - theta)
+            hs_eff = effective_wave_height(hs, tp, theta)
+            level = comfort_level(hs_eff)
+            leg["comfort_level"] = level
+            leg["comfort_label"] = comfort_label(level)
+            leg["hs_eff"] = round(hs_eff, 2)
+            if worst is None or level > worst["comfort_level"]:
+                worst = leg
+
+        legs.append(leg)
+
+    return {
+        "route_slug": route["slug"],
+        "display_name": route["display_name"],
+        "departure": partenza.isoformat(),
+        "duration_min": route["duration_min"],
+        "comfort_index_version": COMFORT_INDEX_VERSION,
+        "worst_leg": worst,
+        "legs": legs,
+    }

@@ -1,0 +1,39 @@
+"""Connessione async a Postgres (Neon) — il frontend non parla mai con le fonti esterne,
+il backend non parla mai con CMEMS/Open-Meteo a runtime: legge solo da qui (ARCHITECTURE.md §1).
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from functools import lru_cache
+
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+
+from app.config import get_settings
+
+
+class DatabaseNotConfigured(RuntimeError):
+    """DATABASE_URL non è impostata: nessun engine da creare."""
+
+
+@lru_cache
+def get_engine() -> AsyncEngine:
+    url = get_settings().database_url
+    if not url:
+        raise DatabaseNotConfigured("DATABASE_URL non impostata")
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+asyncpg://", 1)
+    elif url.startswith("postgresql://") and "+asyncpg" not in url:
+        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    return create_async_engine(url, pool_pre_ping=True)
+
+
+async def get_session() -> AsyncIterator[AsyncSession]:
+    session_factory = async_sessionmaker(get_engine(), expire_on_commit=False)
+    async with session_factory() as session:
+        yield session
