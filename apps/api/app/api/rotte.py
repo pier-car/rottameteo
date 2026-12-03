@@ -30,9 +30,12 @@ async def list_rotte(session: AsyncSession = Depends(get_session)) -> list[dict]
     result = await session.execute(
         text(
             """
+            -- ::float8: le colonne NUMERIC arrivano come Decimal da asyncpg, che
+            -- FastAPI serializza come stringa JSON, non numero (rotto per il
+            -- frontend, che si aspetta un number) — scoperto girando contro Neon.
             SELECT r.slug, r.display_name, r.direction,
                    po.name AS origin_name, pd.name AS dest_name,
-                   c.distance_nm
+                   c.distance_nm::float8 AS distance_nm
             FROM route r
             JOIN port po ON po.id = r.origin_port_id
             JOIN port pd ON pd.id = r.dest_port_id
@@ -52,7 +55,7 @@ async def get_rotta(slug: str, session: AsyncSession = Depends(get_session)) -> 
             """
             SELECT r.slug, r.display_name, r.direction, r.corridor_id,
                    po.name AS origin_name, pd.name AS dest_name,
-                   c.distance_nm, c.geometry_source
+                   c.distance_nm::float8 AS distance_nm, c.geometry_source
             FROM route r
             JOIN port po ON po.id = r.origin_port_id
             JOIN port pd ON pd.id = r.dest_port_id
@@ -69,7 +72,7 @@ async def get_rotta(slug: str, session: AsyncSession = Depends(get_session)) -> 
     checkpoints = await session.execute(
         text(
             """
-            SELECT seq, name, cumulative_nm, is_approximate,
+            SELECT seq, name, cumulative_nm::float8 AS cumulative_nm, is_approximate,
                    ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon
             FROM checkpoint
             WHERE corridor_id = :corridor_id AND active
@@ -151,7 +154,10 @@ async def get_traversata(
             name=r["name"],
             lat=r["lat"],
             lon=r["lon"],
-            cumulative_nm=r["cumulative_nm"],
+            # cumulative_nm è NUMERIC in Postgres: asyncpg lo mappa a Decimal, e
+            # timedelta * Decimal non è supportato (scoperto girando il job contro
+            # Neon per la prima volta, nessun test con dati sintetici lo rivelava).
+            cumulative_nm=float(r["cumulative_nm"]),
         )
         for r in rows
     ]
@@ -163,9 +169,14 @@ async def get_traversata(
     ensemble_rows = await session.execute(
         text(
             """
-            SELECT checkpoint_id, valid_time, wave_height, wave_peak_period,
-                   wave_direction, douglas_grade, confidence, confidence_reason,
-                   sources_used
+            -- ::float8: senza il cast sono Decimal, e interpolate_series() fa
+            -- aritmetica con float (frac) — Decimal * float alza TypeError, stessa
+            -- classe di bug di cumulative_nm sopra.
+            SELECT checkpoint_id, valid_time,
+                   wave_height::float8 AS wave_height,
+                   wave_peak_period::float8 AS wave_peak_period,
+                   wave_direction::float8 AS wave_direction,
+                   douglas_grade, confidence, confidence_reason, sources_used
             FROM forecast_ensemble
             WHERE checkpoint_id = ANY(:checkpoint_ids)
             ORDER BY valid_time

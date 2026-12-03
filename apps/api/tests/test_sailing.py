@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -90,3 +91,24 @@ def test_interpolate_series_clamps_outside_range():
 
 def test_interpolate_series_empty_returns_none():
     assert interpolate_series([], datetime(2026, 1, 1, tzinfo=UTC)) is None
+
+
+def test_build_crossing_timeline_accepts_decimal_cumulative_nm():
+    """Postgres NUMERIC arriva da asyncpg come decimal.Decimal, non float —
+    timedelta * Decimal non è supportato. Scoperto girando contro un Neon reale
+    (app/api/rotte.py), corretto qui perché sailing.py non deve rompersi di nuovo
+    se un futuro chiamante passasse un Decimal senza saperlo."""
+    geoms = [
+        CheckpointGeometry(0, "a", 40.0, 8.0, Decimal("0.0")),
+        CheckpointGeometry(1, "b", 41.0, 8.0, Decimal("60.0")),
+    ]
+    timeline = build_crossing_timeline(geoms, datetime(2026, 1, 1, tzinfo=UTC), 120)
+    assert timeline[1].eta == datetime(2026, 1, 1, 2, 0, tzinfo=UTC)
+
+
+def test_interpolate_series_accepts_decimal_values():
+    t0 = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    t1 = datetime(2026, 1, 1, 2, 0, tzinfo=UTC)
+    series = [(t0, Decimal("1.0")), (t1, Decimal("3.0"))]
+    mid = t0 + timedelta(hours=1)
+    assert interpolate_series(series, mid) == pytest.approx(2.0)

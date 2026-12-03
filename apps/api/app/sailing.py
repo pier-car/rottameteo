@@ -56,7 +56,10 @@ def build_crossing_timeline(
 
     crossings = []
     for cp, heading in zip(ordered, bearings, strict=True):
-        fraction = cp.cumulative_nm / total_nm
+        # float(): un chiamante potrebbe passare un valore letto da una colonna
+        # NUMERIC di Postgres (asyncpg -> decimal.Decimal), e timedelta non sa
+        # moltiplicare per un Decimal — scoperto girando contro un database reale.
+        fraction = float(cp.cumulative_nm) / float(total_nm)
         eta = departure + duration * fraction
         crossings.append(
             CheckpointCrossing(
@@ -91,7 +94,7 @@ def interpolate_series(series: list[tuple[datetime, float]], target: datetime) -
                 return None
             span = (t1 - t0).total_seconds()
             if span == 0:
-                return v0
+                return float(v0)
             frac = (target - t0).total_seconds() / span
-            return v0 + (v1 - v0) * frac
+            return float(v0) + (float(v1) - float(v0)) * frac
     return None

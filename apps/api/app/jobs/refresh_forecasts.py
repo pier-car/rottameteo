@@ -111,7 +111,10 @@ async def _load_source_weights(session: AsyncSession, corridor_id: int) -> dict[
     result = await session.execute(
         text(
             """
-            SELECT fs.code, sw.weight
+            -- ::float8: weight è NUMERIC, asyncpg lo mappa a Decimal e
+            -- weighted_combine() lo mischia con float (mean, variance) — stessa
+            -- classe di bug delle colonne NUMERIC lette in app/api/rotte.py.
+            SELECT fs.code, sw.weight::float8 AS weight
             FROM source_weight sw
             JOIN forecast_source fs ON fs.id = sw.source_id
             WHERE sw.variable = 'wave_height'
@@ -441,10 +444,18 @@ async def _build_ensemble_for_checkpoint(
     rows = await session.execute(
         text(
             """
+            -- ::float8 su tutte le NUMERIC: weighted_combine() e classify_confidence()
+            -- fanno aritmetica con float, Decimal li romperebbe allo stesso modo.
             SELECT f.valid_time, f.run_time, fs.code AS source_code, f.quality,
-                   f.wave_height, f.wave_direction, f.wave_period, f.wave_peak_period,
-                   f.swell_wave_height, f.wind_speed_10m, f.wind_gusts_10m,
-                   f.wind_direction_10m, f.sea_surface_temperature
+                   f.wave_height::float8 AS wave_height,
+                   f.wave_direction::float8 AS wave_direction,
+                   f.wave_period::float8 AS wave_period,
+                   f.wave_peak_period::float8 AS wave_peak_period,
+                   f.swell_wave_height::float8 AS swell_wave_height,
+                   f.wind_speed_10m::float8 AS wind_speed_10m,
+                   f.wind_gusts_10m::float8 AS wind_gusts_10m,
+                   f.wind_direction_10m::float8 AS wind_direction_10m,
+                   f.sea_surface_temperature::float8 AS sea_surface_temperature
             FROM forecast f
             JOIN forecast_source fs ON fs.id = f.source_id
             WHERE f.checkpoint_id = :checkpoint_id AND f.quality != 'rejected'
