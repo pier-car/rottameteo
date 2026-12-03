@@ -86,3 +86,13 @@ Checklist di verifica dopo il punto 1: `curl https://<api>/salute` deve risponde
 `503`. Dopo il punto 4, un test di iscrizione da `/accedi` e un alert da `/account` sono il
 modo più rapido per controllare che tutto il filo (Better Auth → Postgres → FastAPI) sia
 davvero collegato.
+
+> ⚠️ **Login, alert e billing non possono funzionare su sottodomini gratuiti separati.**
+> Il cookie di sessione di Better Auth attraversa il browser solo fra sottodomini dello
+> **stesso dominio registrabile** (es. `bollettinodirotta.it` e `api.bollettinodirotta.it`).
+> Un sito su `*.vercel.app` e un'API su `*.onrender.com` sono due domini diversi: nessuna
+> configurazione del codice può farli condividere un cookie, è un limite del browser. Le
+> pagine-rotta pubbliche funzionano comunque (non richiedono login); solo accedi/account/
+> alert/billing restano bloccati finché web e API non sono sotto lo stesso dominio reale
+> (punto 8). `apps/web/lib/auth.ts` è già pronto per quel momento (`crossSubDomainCookies`
+> si attiva da solo quando `SITE_URL` non è `localhost`).

@@ -6,13 +6,19 @@ Open-Meteo o CMEMS qui, solo query sui dati già materializzati dal job di refre
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.comfort import COMFORT_INDEX_VERSION, comfort_label, comfort_level, effective_wave_height
+from app.comfort import (
+    COMFORT_INDEX_VERSION,
+    comfort_label,
+    comfort_level,
+    effective_wave_height,
+    relative_angle,
+)
 from app.db import get_session
 from app.sailing import CheckpointGeometry, build_crossing_timeline, interpolate_series
 
@@ -100,6 +106,12 @@ async def get_traversata(
 ) -> dict:
     """La timeline di ARCHITECTURE.md §5: ETA per checkpoint, non l'ora di partenza
     per tutti. Si calcola a richiesta — non si materializza (§5, ultimo paragrafo)."""
+    if partenza.tzinfo is None:
+        # Un client che manda "2026-12-14T20:00:00" senza offset non deve rompere
+        # il confronto con le colonne TIMESTAMPTZ più sotto: si assume UTC,
+        # coerentemente con il resto dell'API (ARCHITECTURE.md usa sempre UTC).
+        partenza = partenza.replace(tzinfo=UTC)
+
     route_row = await session.execute(
         text(
             """
@@ -146,23 +158,30 @@ async def get_traversata(
     timeline = build_crossing_timeline(geometries, partenza, route["duration_min"])
     checkpoint_id_by_seq = {r["seq"]: r["id"] for r in rows}
 
+    # Una query per tutti i checkpoint della rotta, non una per checkpoint: questo
+    # endpoint è un hot path lato utente (§8.2), non il job di refresh.
+    ensemble_rows = await session.execute(
+        text(
+            """
+            SELECT checkpoint_id, valid_time, wave_height, wave_peak_period,
+                   wave_direction, douglas_grade, confidence, confidence_reason,
+                   sources_used
+            FROM forecast_ensemble
+            WHERE checkpoint_id = ANY(:checkpoint_ids)
+            ORDER BY valid_time
+            """
+        ),
+        {"checkpoint_ids": list(checkpoint_id_by_seq.values())},
+    )
+    series_by_checkpoint: dict[int, list] = {}
+    for r in ensemble_rows.mappings().all():
+        series_by_checkpoint.setdefault(r["checkpoint_id"], []).append(r)
+
     legs = []
     worst = None
     for crossing in timeline:
         checkpoint_id = checkpoint_id_by_seq[crossing.seq]
-        ensemble_rows = await session.execute(
-            text(
-                """
-                SELECT valid_time, wave_height, wave_peak_period, wave_direction,
-                       douglas_grade, confidence, confidence_reason, sources_used
-                FROM forecast_ensemble
-                WHERE checkpoint_id = :checkpoint_id
-                ORDER BY valid_time
-                """
-            ),
-            {"checkpoint_id": checkpoint_id},
-        )
-        series = ensemble_rows.mappings().all()
+        series = series_by_checkpoint.get(checkpoint_id, [])
 
         def _series(field: str, rows=series) -> list[tuple]:
             return [(r["valid_time"], r[field]) for r in rows]
@@ -184,8 +203,7 @@ async def get_traversata(
 
         heading = crossing.true_heading_deg
         if hs is not None and tp is not None and wave_dir is not None and heading is not None:
-            theta = abs(wave_dir % 360 - heading % 360)
-            theta = min(theta, 360 - theta)
+            theta = relative_angle(wave_dir, heading)
             hs_eff = effective_wave_height(hs, tp, theta)
             level = comfort_level(hs_eff)
             leg["comfort_level"] = level

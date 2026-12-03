@@ -26,17 +26,14 @@ from app.db import session_scope
 from app.ensemble import classify_confidence, weighted_combine
 from app.jobs.healthchecks import ping_failure, ping_success
 from app.sources import cmems
-from app.sources.open_meteo import (
-    OpenMeteoModelError,
-    OpenMeteoRequestPoint,
-    fetch_marine,
-    fetch_wind,
-)
+from app.sources.open_meteo import OpenMeteoRequestPoint, fetch_marine, fetch_wind
 from app.validation import (
     check_all_null,
     check_component_not_exceeding_total,
+    check_hourly_jump,
     check_range_direction,
     check_range_period,
+    check_range_sst,
     check_range_wave_height,
     worst_action,
 )
@@ -65,7 +62,19 @@ MODEL_TO_SOURCE_CODE = {
     "dwd_ewam": "om_dwd_ewam",
 }
 
-DEFAULT_WEIGHTS = {"cmems_medwav": 0.50, "om_ecmwf_wam": 0.30, "om_mfwam": 0.20}
+# om_dwd_ewam non ha un peso scritto in ARCHITECTURE.md §7.2 (solo "entra entro 92
+# ore, dove è il più risolto"): 0.15 è una scelta operativa, non un valore del
+# documento. weighted_combine rinormalizza sulle fonti disponibili, quindi la
+# somma non deve fare 1 — contano solo le proporzioni relative.
+DEFAULT_WEIGHTS = {
+    "cmems_medwav": 0.50,
+    "om_ecmwf_wam": 0.30,
+    "om_mfwam": 0.20,
+    "om_dwd_ewam": 0.15,
+}
+
+# ARCHITECTURE.md §7.2: dwd_ewam entra solo entro questo orizzonte.
+DWD_EWAM_HORIZON_HOURS = 92
 
 
 async def _load_corridors(session: AsyncSession) -> list[dict]:
@@ -124,23 +133,42 @@ async def _source_id(session: AsyncSession, code: str) -> int | None:
     return row["id"] if row else None
 
 
-def _level2_quality(row: dict) -> tuple[str, list]:
-    findings = [
-        check_range_wave_height(row.get("wave_height")),
-        check_range_period(row.get("wave_period"), "wave_period"),
-        check_range_period(row.get("wave_peak_period"), "wave_peak_period"),
-        check_range_direction(row.get("wave_direction"), "wave_direction"),
-        check_component_not_exceeding_total(
-            row.get("swell_wave_height"), row.get("wave_height"), "swell_gt_total"
-        ),
-        check_component_not_exceeding_total(
-            row.get("wind_wave_height"), row.get("wave_height"), "windwave_gt_total"
-        ),
-        check_all_null([row.get("wave_height")]),
-    ]
-    action = worst_action(findings)
-    quality = {"accepted": "ok", "flagged": "suspect", "rejected": "rejected"}[action]
-    return quality, [f for f in findings if f is not None]
+def _validate_series(series: dict[datetime, dict]) -> dict[datetime, tuple[str, list]]:
+    """Valida un'intera serie oraria di un checkpoint+fonte (ARCHITECTURE.md §7.1).
+
+    A differenza di un controllo riga per riga, questo permette le due regole che
+    hanno bisogno di contesto temporale: `all_null` sull'intera serie (non su un
+    singolo valore, altrimenti un solo buco orario si scarterebbe da solo mentre
+    una serie interamente nulla su una variabile secondaria non si noterebbe mai)
+    e `jump_1h`, che confronta con l'ora precedente.
+    """
+    ordered_times = sorted(series)
+    all_null_wave_height = check_all_null([series[t].get("wave_height") for t in ordered_times])
+
+    results: dict[datetime, tuple[str, list]] = {}
+    previous_hs: float | None = None
+    for t in ordered_times:
+        row = series[t]
+        hs = row.get("wave_height")
+        findings = [
+            all_null_wave_height,
+            check_range_wave_height(hs),
+            check_range_period(row.get("wave_period"), "wave_period"),
+            check_range_period(row.get("wave_peak_period"), "wave_peak_period"),
+            check_range_direction(row.get("wave_direction"), "wave_direction"),
+            check_range_direction(row.get("wind_direction_10m"), "wind_direction_10m"),
+            check_range_sst(row.get("sea_surface_temperature")),
+            check_component_not_exceeding_total(row.get("swell_wave_height"), hs, "swell_gt_total"),
+            check_component_not_exceeding_total(
+                row.get("wind_wave_height"), hs, "windwave_gt_total"
+            ),
+            check_hourly_jump(previous_hs, hs),
+        ]
+        previous_hs = hs
+        action = worst_action(findings)
+        quality = {"accepted": "ok", "flagged": "suspect", "rejected": "rejected"}[action]
+        results[t] = (quality, [f for f in findings if f is not None])
+    return results
 
 
 async def _upsert_forecast_rows(
@@ -151,8 +179,9 @@ async def _upsert_forecast_rows(
     series: dict[datetime, dict],
 ) -> int:
     written = 0
+    quality_by_time = _validate_series(series)
     for valid_time, row in series.items():
-        quality, findings = _level2_quality(row)
+        quality, findings = quality_by_time[valid_time]
         await session.execute(
             text(
                 """
@@ -242,13 +271,23 @@ async def _fetch_open_meteo_model(
     by_checkpoint: dict[int, dict[datetime, dict]] = {}
     for cp, w, wnd in zip(checkpoints, weather, wind, strict=True):
         times = [datetime.fromisoformat(t).replace(tzinfo=UTC) for t in w.hourly_time]
+        # Vento e onde sono due chiamate HTTP indipendenti verso endpoint diversi:
+        # si allineano per ora effettiva, non per posizione nell'array — le due
+        # griglie orarie potrebbero non coincidere esattamente (disponibilità
+        # diversa per modello, outage parziale).
+        wind_times = [datetime.fromisoformat(t).replace(tzinfo=UTC) for t in wnd.hourly_time]
+        wind_index_by_time = {t: i for i, t in enumerate(wind_times)}
+
         series: dict[datetime, dict] = {}
         for i, valid_time in enumerate(times):
             row = {var: w.hourly.get(var, [None] * len(times))[i] for var in MARINE_HOURLY_VARS}
-            if i < len(wnd.hourly_time):
-                row["wind_speed_10m"] = wnd.hourly.get("wind_speed_10m", [None])[i]
-                row["wind_gusts_10m"] = wnd.hourly.get("wind_gusts_10m", [None])[i]
-                row["wind_direction_10m"] = wnd.hourly.get("wind_direction_10m", [None])[i]
+            wind_i = wind_index_by_time.get(valid_time)
+            if wind_i is not None:
+                row["wind_speed_10m"] = wnd.hourly.get("wind_speed_10m", [])[wind_i]
+                row["wind_gusts_10m"] = wnd.hourly.get("wind_gusts_10m", [])[wind_i]
+                row["wind_direction_10m"] = wnd.hourly.get("wind_direction_10m", [])[wind_i]
+            else:
+                row["wind_speed_10m"] = row["wind_gusts_10m"] = row["wind_direction_10m"] = None
             series[valid_time] = row
         by_checkpoint[cp["id"]] = series
     return by_checkpoint
@@ -266,10 +305,14 @@ def _fetch_cmems_sync(
     by_checkpoint: dict[int, dict[datetime, dict]] = {}
     for cp, series in zip(checkpoints, series_list, strict=True):
         rows: dict[datetime, dict] = {}
-        n = len(series.valid_times)
         for i, valid_time in enumerate(series.valid_times):
             vt = valid_time if valid_time.tzinfo else valid_time.replace(tzinfo=UTC)
-            rows[vt] = {var: values[i] if i < n else None for var, values in series.values.items()}
+            # Il controllo è sulla lunghezza della serie di QUESTA variabile, non su
+            # quella dei tempi: una variabile CF più corta/irregolare non deve
+            # sollevare un IndexError che abortirebbe tutta l'ingestione CMEMS.
+            rows[vt] = {
+                var: values[i] if i < len(values) else None for var, values in series.values.items()
+            }
         by_checkpoint[cp["id"]] = rows
     return by_checkpoint
 
@@ -348,7 +391,9 @@ async def _refresh_corridor(session: AsyncSession, run_id: int, corridor: dict) 
                 await _record_source_result(
                     session, run_id, source_id, "ok", started, total_rows, None
                 )
-            except (OpenMeteoModelError, httpx.HTTPError) as exc:
+            except Exception as exc:  # noqa: BLE001 - isolamento per fonte, §4.2:
+                # un'eccezione qualunque (non solo OpenMeteoModelError/httpx.HTTPError)
+                # non deve abortire l'intero run — coerente con _refresh_cmems sopra.
                 await session.rollback()
                 logger.exception("fonte %s fallita sul corridoio %s", source_code, corridor["slug"])
                 await _record_source_result(
@@ -396,7 +441,7 @@ async def _build_ensemble_for_checkpoint(
     rows = await session.execute(
         text(
             """
-            SELECT f.valid_time, f.run_time, fs.code AS source_code,
+            SELECT f.valid_time, f.run_time, fs.code AS source_code, f.quality,
                    f.wave_height, f.wave_direction, f.wave_period, f.wave_peak_period,
                    f.swell_wave_height, f.wind_speed_10m, f.wind_gusts_10m,
                    f.wind_direction_10m, f.sea_surface_temperature
@@ -414,18 +459,31 @@ async def _build_ensemble_for_checkpoint(
 
     written = 0
     for valid_time, source_rows in by_time.items():
-        values = {r["source_code"]: r["wave_height"] for r in source_rows}
+        # dwd_ewam entra solo entro il suo orizzonte utile (§7.2): fuori da quello
+        # la sua stessa riga esiste (fetch riuscito) ma non deve pesare sulla media.
+        eligible_rows = [
+            r
+            for r in source_rows
+            if r["source_code"] != "om_dwd_ewam"
+            or (valid_time - r["run_time"]).total_seconds() / 3600 <= DWD_EWAM_HORIZON_HOURS
+        ]
+        values = {r["source_code"]: r["wave_height"] for r in eligible_rows}
         combined = weighted_combine(values, weights)
         if combined is None:
             continue
 
-        oldest_run_time = min(r["run_time"] for r in source_rows)
+        oldest_run_time = min(r["run_time"] for r in eligible_rows)
         horizon_hours = (valid_time - oldest_run_time).total_seconds() / 3600
         confidence, reason = classify_confidence(
             combined.mean, combined.sd, len(combined.sources_used), horizon_hours
         )
 
-        best = source_rows[0]
+        # I campi diversi da wave_height (direzione, periodo, vento, SST) vengono
+        # da una sola riga rappresentativa: si preferisce quality='ok' e, tra
+        # quelle, la fonte con il peso più alto — non la prima per ordine di query,
+        # che sarebbe arbitrario e potrebbe essere 'suspect'.
+        ok_rows = [r for r in eligible_rows if r["quality"] == "ok"] or eligible_rows
+        best = max(ok_rows, key=lambda r: weights.get(r["source_code"], 0))
         await session.execute(
             text(
                 """
@@ -507,24 +565,50 @@ async def run_refresh(trigger: str = "cron") -> int:
         try:
             corridors = await _load_corridors(session)
             total_rows = 0
+            checkpoints_total = 0
             for corridor in corridors:
                 written = await _refresh_corridor(session, run_id, corridor)
                 total_rows += sum(written.values())
 
                 weights = await _load_source_weights(session, corridor["id"])
-                for checkpoint in await _load_checkpoints(session, corridor["id"]):
+                corridor_checkpoints = await _load_checkpoints(session, corridor["id"])
+                checkpoints_total += len(corridor_checkpoints)
+                for checkpoint in corridor_checkpoints:
                     await _build_ensemble_for_checkpoint(session, checkpoint["id"], weights)
+
+            # 'partial' se qualche fonte è fallita ma il run ha comunque scritto
+            # qualcosa — un run che riesce solo su una fonte non è un successo
+            # pieno, e la differenza deve essere visibile (ARCHITECTURE.md §4.2).
+            failed_sources = await session.execute(
+                text(
+                    "SELECT COUNT(*) FROM refresh_source_result "
+                    "WHERE run_id = :run_id AND status = 'failed'"
+                ),
+                {"run_id": run_id},
+            )
+            any_failed = failed_sources.scalar_one() > 0
+            if not any_failed:
+                status = "ok"
+            elif total_rows > 0:
+                status = "partial"
+            else:
+                status = "failed"
 
             await session.execute(
                 text(
                     """
                     UPDATE refresh_run
-                    SET status = 'ok', finished_at = now(), rows_written = :rows,
-                        checkpoints_total = :corridors
+                    SET status = :status, finished_at = now(), rows_written = :rows,
+                        checkpoints_total = :checkpoints_total
                     WHERE id = :id
                     """
                 ),
-                {"rows": total_rows, "corridors": len(corridors), "id": run_id},
+                {
+                    "status": status,
+                    "rows": total_rows,
+                    "checkpoints_total": checkpoints_total,
+                    "id": run_id,
+                },
             )
             await session.commit()
             await ping_success(settings.healthchecks_ping_url)

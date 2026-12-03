@@ -281,6 +281,7 @@ CREATE TABLE alert_rule (
   last_fired_at     TIMESTAMPTZ,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX ON alert_rule (user_id);
 
 -- Predisposizione B2B: non si usa al lancio, ma esistere evita una migrazione dopo.
 CREATE TABLE api_key (

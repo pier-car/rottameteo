@@ -2,9 +2,8 @@
 
 import { useState, useTransition } from "react";
 
-import type { Traversata } from "@/lib/api";
+import { fetchTraversata, type Traversata } from "@/lib/api";
 import { comfortColor } from "@/lib/comfort";
-import { API_BASE_URL } from "@/lib/site";
 
 interface DeparturePickerProps {
   slug: string;
@@ -27,14 +26,11 @@ export default function DeparturePicker({
   function onChange(value: string) {
     setDeparture(value);
     startTransition(async () => {
-      try {
-        const res = await fetch(
-          `${API_BASE_URL}/api/v1/rotte/${slug}/traversata?partenza=${encodeURIComponent(value)}:00Z`,
-        );
-        setTraversata(res.ok ? await res.json() : null);
-      } catch {
-        setTraversata(null);
-      }
+      // Lo stesso helper usato dal rendering statico (lib/api.ts): un solo posto
+      // che costruisce l'URL di /traversata e gestisce gli errori di rete.
+      // L'input <datetime-local> è trattato come UTC, coerente con il resto
+      // della pagina (ETA e orari sono tutti mostrati in UTC).
+      setTraversata(await fetchTraversata(slug, `${value}:00Z`));
     });
   }
 

@@ -1,43 +1,110 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
-from app.jobs.refresh_forecasts import _fetch_open_meteo_model, _level2_quality
+from app.jobs.refresh_forecasts import _fetch_open_meteo_model, _validate_series
+
+T0 = datetime(2026, 12, 14, 20, 0, tzinfo=UTC)
 
 
-def test_level2_quality_accepts_plausible_row():
-    row = {
-        "wave_height": 1.2,
-        "wave_period": 6.0,
-        "wave_peak_period": 7.5,
-        "wave_direction": 280,
-        "swell_wave_height": 1.0,
-        "wind_wave_height": 0.5,
-    }
-    quality, findings = _level2_quality(row)
-    assert quality == "ok"
-    assert findings == []
+def _series_at(hours: list[int], rows: list[dict]) -> dict[datetime, dict]:
+    return {T0 + timedelta(hours=h): row for h, row in zip(hours, rows, strict=True)}
 
 
-def test_level2_quality_rejects_impossible_wave_height():
-    row = {"wave_height": 25.0, "wave_period": 6.0, "wave_peak_period": 7.0, "wave_direction": 10}
-    quality, findings = _level2_quality(row)
+def test_validate_series_accepts_a_plausible_series():
+    series = _series_at(
+        [0, 1],
+        [
+            {
+                "wave_height": 1.2,
+                "wave_period": 6.0,
+                "wave_peak_period": 7.5,
+                "wave_direction": 280,
+                "swell_wave_height": 1.0,
+                "wind_wave_height": 0.5,
+            },
+            {
+                "wave_height": 1.3,
+                "wave_period": 6.0,
+                "wave_peak_period": 7.5,
+                "wave_direction": 280,
+                "swell_wave_height": 1.0,
+                "wind_wave_height": 0.5,
+            },
+        ],
+    )
+    result = _validate_series(series)
+    for quality, findings in result.values():
+        assert quality == "ok"
+        assert findings == []
+
+
+def test_validate_series_rejects_impossible_wave_height():
+    series = _series_at(
+        [0],
+        [{"wave_height": 25.0, "wave_period": 6.0, "wave_peak_period": 7.0, "wave_direction": 10}],
+    )
+    quality, findings = next(iter(_validate_series(series).values()))
     assert quality == "rejected"
     assert any(f.rule == "range_wave_height" for f in findings)
 
 
-def test_level2_quality_flags_swell_far_above_total():
-    row = {
-        "wave_height": 1.0,
-        "wave_period": 6.0,
-        "wave_peak_period": 7.0,
-        "wave_direction": 10,
-        "swell_wave_height": 3.0,
-    }
-    quality, findings = _level2_quality(row)
+def test_validate_series_flags_swell_far_above_total():
+    series = _series_at(
+        [0],
+        [
+            {
+                "wave_height": 1.0,
+                "wave_period": 6.0,
+                "wave_peak_period": 7.0,
+                "wave_direction": 10,
+                "swell_wave_height": 3.0,
+            }
+        ],
+    )
+    quality, findings = next(iter(_validate_series(series).values()))
     assert quality == "suspect"
     assert any(f.rule == "swell_gt_total" for f in findings)
+
+
+def test_validate_series_flags_sst_out_of_range():
+    series = _series_at([0], [{"wave_height": 1.0, "sea_surface_temperature": 2.0}])
+    quality, findings = next(iter(_validate_series(series).values()))
+    assert quality == "suspect"
+    assert any(f.rule == "range_sst" for f in findings)
+
+
+def test_validate_series_flags_wind_direction_out_of_range():
+    series = _series_at([0], [{"wave_height": 1.0, "wind_direction_10m": 720}])
+    quality, findings = next(iter(_validate_series(series).values()))
+    assert quality == "rejected"
+    assert any(f.rule == "range_wind_direction_10m" for f in findings)
+
+
+def test_validate_series_flags_hourly_jump_against_previous_hour():
+    series = _series_at([0, 1], [{"wave_height": 1.0}, {"wave_height": 3.0}])
+    results = _validate_series(series)
+    times = sorted(results)
+    assert results[times[0]][0] == "ok"  # nessun'ora precedente da confrontare
+    assert results[times[1]][0] == "suspect"
+    assert any(f.rule == "jump_1h" for f in results[times[1]][1])
+
+
+def test_validate_series_rejects_entire_series_when_wave_height_all_null():
+    """all_null va controllato sull'INTERA serie, non ora per ora: una singola
+    ora nulla in una serie altrimenti valida non deve far scattare la regola."""
+    series = _series_at([0, 1], [{"wave_height": None}, {"wave_height": None}])
+    results = _validate_series(series)
+    for quality, findings in results.values():
+        assert quality == "rejected"
+        assert any(f.rule == "all_null" for f in findings)
+
+
+def test_validate_series_single_null_hour_in_otherwise_valid_series_is_not_all_null():
+    series = _series_at([0, 1], [{"wave_height": None}, {"wave_height": 1.2}])
+    results = _validate_series(series)
+    assert not any(f.rule == "all_null" for _q, findings in results.values() for f in findings)
 
 
 @pytest.mark.network

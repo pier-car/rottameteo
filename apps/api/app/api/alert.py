@@ -8,6 +8,7 @@ inutilizzabile da un'interfaccia reale.
 from __future__ import annotations
 
 from datetime import date, time
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -26,7 +27,7 @@ class AlertRuleIn(BaseModel):
     departure_time: time | None = None
     threshold_douglas: int | None = Field(default=None, ge=0, le=9)
     threshold_comfort: int | None = Field(default=None, ge=1, le=5)
-    channel: str = Field(pattern="^(email|push)$")
+    channel: Literal["email", "push"]
 
 
 @router.get("/alert")
@@ -61,7 +62,7 @@ async def create_alert(
         raise HTTPException(status_code=422, detail="serve almeno una soglia")
 
     route_row = await session.execute(
-        text("SELECT id FROM route WHERE slug = :slug AND active"),
+        text("SELECT id, display_name FROM route WHERE slug = :slug AND active"),
         {"slug": payload.route_slug},
     )
     route = route_row.mappings().first()
@@ -76,7 +77,7 @@ async def create_alert(
                  threshold_douglas, threshold_comfort, channel)
             VALUES (:user_id, :route_id, :departure_date, :departure_time,
                     :threshold_douglas, :threshold_comfort, :channel)
-            RETURNING id, created_at
+            RETURNING id, active, last_fired_at, created_at
             """
         ),
         {
@@ -91,7 +92,17 @@ async def create_alert(
     )
     await session.commit()
     row = result.mappings().first()
-    return {"id": row["id"], "created_at": row["created_at"], **payload.model_dump()}
+    # Stessa forma di GET /alert: il frontend prepende questa risposta alla lista
+    # senza ricaricare (apps/web/app/account/page.tsx), display_name/active/
+    # last_fired_at devono esserci o il rendering mostra "undefined".
+    return {
+        "id": row["id"],
+        "display_name": route["display_name"],
+        "active": row["active"],
+        "last_fired_at": row["last_fired_at"],
+        "created_at": row["created_at"],
+        **payload.model_dump(),
+    }
 
 
 @router.delete("/alert/{alert_id}", status_code=204)

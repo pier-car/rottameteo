@@ -40,8 +40,12 @@ export default function AccountPage() {
   }
 
   async function onDeleteAlert(id: number) {
-    await deleteAlert(id);
-    setAlerts((prev) => prev.filter((a) => a.id !== id));
+    try {
+      await deleteAlert(id);
+      setAlerts((prev) => prev.filter((a) => a.id !== id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Errore");
+    }
   }
 
   async function onCheckout() {

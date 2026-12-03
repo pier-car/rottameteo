@@ -34,6 +34,13 @@ async def create_checkout_session(
     if user is None:
         raise HTTPException(status_code=404, detail="utente non trovato")
 
+    existing = await session.execute(
+        text("SELECT status FROM subscription WHERE user_id = :id"), {"id": user_id}
+    )
+    existing_row = existing.mappings().first()
+    if existing_row is not None and existing_row["status"] == "active":
+        raise HTTPException(status_code=409, detail="hai già un abbonamento attivo")
+
     checkout_session = await run_in_threadpool(
         stripe.checkout.Session.create,
         api_key=settings.stripe_secret_key,
@@ -88,13 +95,18 @@ async def stripe_webhook(request: Request, session: AsyncSession = Depends(get_s
         await session.commit()
 
     elif event["type"] in ("customer.subscription.updated", "customer.subscription.deleted"):
-        status = "active" if event["type"] == "customer.subscription.updated" else "canceled"
+        # `data` è l'oggetto subscription di Stripe: il suo `status` reale
+        # (active | past_due | unpaid | canceled | incomplete | trialing | ...),
+        # non dedotto dal tipo di evento — un pagamento falluto manda "updated"
+        # con status="past_due", non "active".
+        status = data["status"]
+        is_entitled = status in ("active", "trialing")
         await session.execute(
             text(
                 """
                 UPDATE subscription
                 SET status = :status,
-                    plan_code = CASE WHEN :status = 'canceled' THEN 'free' ELSE plan_code END,
+                    plan_code = CASE WHEN :is_entitled THEN 'pro' ELSE 'free' END,
                     current_period_end = to_timestamp(:period_end),
                     updated_at = now()
                 WHERE stripe_subscription_id = :subscription_id
@@ -102,6 +114,7 @@ async def stripe_webhook(request: Request, session: AsyncSession = Depends(get_s
             ),
             {
                 "status": status,
+                "is_entitled": is_entitled,
                 "period_end": data.get("current_period_end"),
                 "subscription_id": data["id"],
             },

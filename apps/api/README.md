@@ -80,3 +80,23 @@ ruff check .
   (ARCHITECTURE.md §4.3) — job secondari, non ancora scritti.
 - Pagine del sito per account/pricing più complete (l'essenziale per login e alert esiste
   in `apps/web/app/accedi` e `apps/web/app/account`).
+
+### Noto e accettato (review `/ultrareview`, non corretto per scelta di scope)
+
+- `_upsert_forecast_rows` scrive una riga alla volta; un bulk insert sarebbe più efficiente
+  ma a 64 checkpoint × 4 fonti × 10 giorni il volume resta piccolo (ARCHITECTURE.md §3.3).
+- Le chiamate Open-Meteo (3 modelli per corridoio) e i corridoi sono sequenziali, non
+  concorrenti: più lento ma più semplice da leggere nei log di un job che gira 4 volte/giorno.
+- `forecast_source.id` viene cercato con una query per fonte per corridoio invece di una
+  sola volta per run; stesso discorso per i checkpoint, caricati due volte per corridoio
+  (fetch ed ensemble).
+- La query "rotta per slug attiva" è ripetuta in tre endpoint di `app/api/rotte.py`: un
+  futuro endpoint che la riscriva a mano potrebbe scordare `AND active`.
+- `app/sources/open_meteo.py`: `elevation == 0.0` è un'uguaglianza esatta fra float; è
+  l'esatta condizione verificata empiricamente su 64 checkpoint reali in Fase 0 (incluso
+  il caso Palermo), ma non è garantito che ogni cella di mare futura dia esattamente 0.0.
+- `app/db.py`: l'engine è cache a livello di processo (corretto per uvicorn); un test che
+  attraversasse più event loop andrebbe incontro a un errore — vedi il commento nel file.
+- Dati strutturati per rotta: manca `temporalCoverage` nel JSON-LD `Dataset`, i checkpoint
+  non sono modellati come `Place`/`GeoCoordinates`, la sitemap non ha `lastModified`, e non
+  esiste ancora un'immagine Open Graph per rotta (seo-rotte SKILL.md §3, §6).

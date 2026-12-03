@@ -12,6 +12,7 @@ se la pratica mostrasse soglie migliori.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from statistics import fmean
 
 CONFIDENCE_ORDER = ["bassa", "media", "alta"]
 
@@ -50,10 +51,11 @@ def weighted_combine(values: dict[str, float], weights: dict[str, float]) -> Ens
     if total_weight <= 0:
         return None
 
-    norm_weights = {code: weights[code] / total_weight for code in usable}
-    mean = sum(usable[code] * norm_weights[code] for code in usable)
+    codes = sorted(usable)  # ordine stabile fra mean e variance
+    mean = fmean([usable[c] for c in codes], weights=[weights[c] for c in codes])
 
-    variance = sum(norm_weights[code] * (usable[code] - mean) ** 2 for code in usable)
+    norm_weights = {code: weights[code] / total_weight for code in codes}
+    variance = sum(norm_weights[code] * (usable[code] - mean) ** 2 for code in codes)
     sd = variance**0.5
 
     return EnsembleResult(
@@ -61,7 +63,7 @@ def weighted_combine(values: dict[str, float], weights: dict[str, float]) -> Ens
         sd=sd,
         minimum=min(usable.values()),
         maximum=max(usable.values()),
-        sources_used=sorted(usable),
+        sources_used=codes,
     )
 
 

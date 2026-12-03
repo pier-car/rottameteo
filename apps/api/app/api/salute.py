@@ -48,8 +48,11 @@ async def salute(session: AsyncSession = Depends(get_session)) -> dict:
         )
         source_rows = [dict(r) for r in sources.mappings().all()]
 
+    # Lo stato riportato è quello reale dell'ultimo run (ok | partial | failed |
+    # running), non "ok" semplicemente perché una riga esiste: altrimenti un job
+    # che fallisce per giorni di fila resterebbe invisibile a un monitor esterno.
     return {
-        "status": "ok" if row else "no_data",
+        "status": row["status"] if row else "no_data",
         "checked_at": datetime.now(UTC).isoformat(),
         "last_refresh": dict(row) if row else None,
         "sources": source_rows,

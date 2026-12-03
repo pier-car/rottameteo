@@ -24,6 +24,14 @@ class DatabaseNotConfigured(RuntimeError):
 
 @lru_cache
 def get_engine() -> AsyncEngine:
+    """Un solo engine per processo: corretto per uvicorn (un solo event loop per
+    tutta la vita del processo). Un test async che cambia event loop fra una
+    chiamata e l'altra (lo scope di default di pytest-asyncio è per-funzione)
+    otterrebbe un engine legato a un loop chiuso — se un giorno si scrivono test
+    che toccano un Postgres reale, chiamare `get_engine.cache_clear()` e
+    `_session_factory.cache_clear()` fra un test e l'altro, o usare uno scope di
+    loop di sessione/modulo per quei test.
+    """
     url = get_settings().database_url
     if not url:
         raise DatabaseNotConfigured("DATABASE_URL non impostata")
