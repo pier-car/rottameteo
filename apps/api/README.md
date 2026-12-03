@@ -61,9 +61,21 @@ ruff check .
 - `app/seed_data.py` — i checkpoint delle 8 rotte (unica fonte, condivisa dallo script di
   validazione e dal futuro seed del database).
 - `app/api/` — `/salute`, `/api/v1/rotte`, `/api/v1/rotte/{slug}`,
-  `/api/v1/rotte/{slug}/traversata`, `/api/v1/accuratezza`. Richiedono `DATABASE_URL`
-  configurata e lo schema applicato; senza, ogni endpoint risponde `503` invece di un
-  500 opaco (handler globale in `app/main.py`).
+  `/api/v1/rotte/{slug}/traversata`, `/api/v1/rotte/{slug}/partenze`,
+  `/api/v1/accuratezza`. Richiedono `DATABASE_URL` configurata e lo schema applicato;
+  senza, ogni endpoint risponde `503` invece di un 500 opaco (handler globale in
+  `app/main.py`).
+- `app/crossing.py` — logica pura della traversata (nessun I/O, testata in
+  `tests/test_crossing.py`): ordina i checkpoint nel verso di marcia (la rotta di ritorno
+  percorre il corridoio al contrario, con le distanze misurate dal nuovo porto di
+  partenza), calcola per ogni checkpoint le condizioni all'ora di passaggio — onda
+  (con fascia min–max fra modelli), periodo, vento e raffiche in nodi, temperatura del
+  mare, grado Douglas, livello di comfort, confidenza — e rifiuta di estrapolare oltre
+  l'orizzonte dei modelli (una partenza non coperta per intero non riceve verdetto).
+- **Rotte pubbliche**: `PUBLIC_ROUTE_SLUGS` (default
+  `porto-torres-genova,genova-porto-torres`) limita le rotte servite dall'API e quindi
+  mostrate dal sito, anche se nel database ce ne sono altre. Valore vuoto = tutte quelle
+  attive. Per aprire una rotta nuova basta aggiungerne lo slug, senza toccare il codice.
 - `migrations/0001_initial_schema.sql` — schema completo di ARCHITECTURE.md §3.
 - `migrations/0002_better_auth_schema.sql` — schema di Better Auth (tabelle `user`,
   `session`, `account`, `verification`), letto dal pacchetto `@better-auth/core`

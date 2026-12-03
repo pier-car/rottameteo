@@ -247,7 +247,9 @@ def check_site_wide(root: Path, report: Report) -> None:
 # --- rule 5: the map must not be the LCP element, containers need reserved height -----
 
 MAP_LIB = re.compile(r"""^\s*import\s[^;]*from\s+['"](maplibre-gl|mapbox-gl|leaflet)['"]""")
-SLOT_HINT = re.compile(r"""(?:class(?:Name)?=["'][^"']*|\.)((?:chart|map|grafico|mappa)[\w-]*)""",
+# The trailing lookahead keeps `routes.map(...)` (Array.prototype.map) from reading as a
+# CSS class named "map".
+SLOT_HINT = re.compile(r"""(?:class(?:Name)?=["'][^"']*|\.)((?:chart|map|grafico|mappa)[\w-]*)(?!\w|-|\()""",
                        re.IGNORECASE)
 # Matches both CSS (`aspect-ratio`, `min-height`) and JSX style objects (`aspectRatio`,
 # `minHeight`), plus Tailwind's arbitrary-height and aspect utilities.

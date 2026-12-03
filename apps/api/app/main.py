@@ -14,9 +14,21 @@ from app.db import DatabaseNotConfigured
 
 app = FastAPI(title="Bollettino di Rotta API", version="0.1.0")
 
+
+def _allowed_origins(site_url: str) -> list[str]:
+    """The site's own origin, with and without "www.": the browser calls this API
+    directly (departure picker), and a visitor may land on either host."""
+    origin = site_url.rstrip("/")
+    scheme, _, host = origin.partition("://")
+    if host.startswith("localhost") or host.replace(".", "").replace(":", "").isdigit():
+        return [origin]
+    bare = host.removeprefix("www.")
+    return [f"{scheme}://{bare}", f"{scheme}://www.{bare}"]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[get_settings().site_url],
+    allow_origins=_allowed_origins(get_settings().site_url),
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
     # Gli endpoint autenticati (alert, billing) leggono il cookie di sessione di

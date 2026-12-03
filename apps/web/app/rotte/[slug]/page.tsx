@@ -2,20 +2,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { fetchRoute, fetchRoutes, fetchTraversata } from "@/lib/api";
-import { comfortColor } from "@/lib/comfort";
+import {
+  dataOrNull,
+  fetchPartenze,
+  fetchRoute,
+  fetchRoutes,
+  fetchTraversata,
+  type RouteDetail,
+} from "@/lib/api";
+import { fmtDuration } from "@/lib/format";
 import { absoluteUrl, ORGANIZATION_ID, SITE_URL } from "@/lib/site";
 
-import DeparturePicker from "./DeparturePicker";
-import RouteMapLoader from "./RouteMapLoader";
+import RouteForecast from "./RouteForecast";
 
 // seo-rotte SKILL.md §1: statica, con revalidate allineato al refresh (ARCHITECTURE.md §8.2) —
 // un'ora, non le 6 ore del job, per non scadere proprio mentre il job scrive.
 export const revalidate = 3600;
 
 export async function generateStaticParams() {
-  const routes = await fetchRoutes();
+  const routes = dataOrNull(await fetchRoutes()) ?? [];
   return routes.map((route) => ({ slug: route.slug }));
+}
+
+function seoTitle(route: RouteDetail) {
+  return `Meteo traghetto ${route.origin_name} ${route.dest_name}: previsione del mare`;
 }
 
 export async function generateMetadata({
@@ -24,16 +34,18 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const route = await fetchRoute(slug);
+  const route = dataOrNull(await fetchRoute(slug));
   if (!route) return {};
 
-  const title = route.display_name;
-  const description = `Previsione del mare per la traversata ${route.display_name}: onde, vento e grado Douglas su ${route.checkpoints.length} checkpoint lungo la rotta reale.`;
+  const title = seoTitle(route);
+  const description = `Com'è il mare sulla traversata ${route.origin_name} – ${route.dest_name}? Onde, vento e temperatura su ${route.checkpoints.length} punti della rotta reale, calcolati all'ora di passaggio della nave, con orari di partenza consigliati per i prossimi giorni.`;
+  const url = absoluteUrl(`/rotte/${route.slug}`);
   return {
-    title,
+    title: { absolute: `${title} — Bollettino di Rotta` },
     description,
-    alternates: { canonical: absoluteUrl(`/rotte/${route.slug}`) },
-    openGraph: { title, description, url: absoluteUrl(`/rotte/${route.slug}`) },
+    alternates: { canonical: url },
+    openGraph: { title, description, url, type: "website", locale: "it_IT" },
+    twitter: { card: "summary_large_image", title, description },
   };
 }
 
@@ -46,12 +58,24 @@ function nextDefaultDeparture(): Date {
 
 export default async function RoutePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const route = await fetchRoute(slug);
-  if (!route) notFound();
+  const routeResult = await fetchRoute(slug);
+  if (routeResult.status === "notfound") notFound();
+  // API non raggiungibile: meglio un errore (che Next non mette in cache e che lascia
+  // in piedi l'ultima pagina buona) di una pagina "senza dati" congelata per un'ora.
+  if (routeResult.status === "unavailable") {
+    throw new Error("API non raggiungibile: la pagina non viene rigenerata");
+  }
+  const route = routeResult.data;
 
   const departure = nextDefaultDeparture();
+  const [traversata, partenze] = await Promise.all([
+    fetchTraversata(slug, departure.toISOString()).then(dataOrNull),
+    fetchPartenze(slug, 7).then(dataOrNull),
+  ]);
+  const slots = partenze?.departures ?? [];
+
   const durationMin = route.companies[0]?.typical_duration_min ?? 11 * 60;
-  const traversata = await fetchTraversata(slug, departure.toISOString());
+  const url = absoluteUrl(`/rotte/${route.slug}`);
 
   const breadcrumbJsonLd = {
     "@context": "https://schema.org",
@@ -59,7 +83,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
       { "@type": "ListItem", position: 2, name: "Rotte", item: `${SITE_URL}/rotte` },
-      { "@type": "ListItem", position: 3, name: route.display_name },
+      { "@type": "ListItem", position: 3, name: route.display_name, item: url },
     ],
   };
 
@@ -67,12 +91,13 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
     "@context": "https://schema.org",
     "@type": "Dataset",
     name: `Previsioni meteo-marine — traghetto ${route.display_name}`,
-    description: `Altezza d'onda, swell, vento e temperatura del mare previsti su ${route.checkpoints.length} checkpoint lungo la rotta del traghetto ${route.display_name}, aggiornati ogni 6 ore.`,
-    url: absoluteUrl(`/rotte/${route.slug}`),
+    description: `Altezza d'onda, periodo, vento e temperatura del mare previsti su ${route.checkpoints.length} checkpoint lungo la rotta del traghetto ${route.display_name}, aggiornati ogni 6 ore circa.`,
+    url,
     inLanguage: "it",
     isAccessibleForFree: true,
     license: "https://creativecommons.org/licenses/by/4.0/",
     creator: { "@id": ORGANIZATION_ID },
+    ...(partenze?.updated_at && { dateModified: partenze.updated_at }),
     spatialCoverage: {
       "@type": "Place",
       name: `Rotta ${route.display_name}`,
@@ -93,10 +118,10 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
     ],
   };
 
-  const worst = traversata?.worst_leg ?? null;
+  const companies = route.companies.map((c) => c.name);
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-16">
+    <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12 sm:py-16">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
@@ -107,88 +132,73 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
       />
 
       <nav aria-label="Percorso" className="text-sm text-ink-muted">
-        <Link href="/">Home</Link> › <Link href="/rotte">Rotte</Link> ›{" "}
-        <span className="text-ink">{route.display_name}</span>
+        <Link href="/" className="hover:text-ink">
+          Home
+        </Link>{" "}
+        ›{" "}
+        <Link href="/rotte" className="hover:text-ink">
+          Rotte
+        </Link>{" "}
+        › <span className="text-ink">{route.display_name}</span>
       </nav>
 
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">{route.display_name}</h1>
-      <p className="mt-1 text-ink-muted">
-        {route.distance_nm} nm · {route.checkpoints.length} checkpoint ·{" "}
-        {route.companies.map((c) => c.name).join(", ")}
+      <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+        Meteo traghetto {route.origin_name} → {route.dest_name}
+      </h1>
+      <p className="mt-2 text-ink-muted">
+        {route.distance_nm} miglia nautiche · circa {fmtDuration(durationMin)} ·{" "}
+        {route.checkpoints.length} punti di previsione
+        {companies.length > 0 && <> · {companies.join(", ")}</>}
       </p>
+      {route.opposite && (
+        <p className="mt-2 text-sm">
+          <Link href={`/rotte/${route.opposite.slug}`} className="underline underline-offset-2">
+            Vai alla traversata di ritorno: {route.opposite.display_name}
+          </Link>
+        </p>
+      )}
 
-      {/* Verdetto in cima, in markup statico: è l'LCP e la risposta alla domanda
+      {/* Verdetto in cima, nel markup servito: è l'LCP e la risposta alla domanda
           dell'utente (seo-rotte SKILL.md §4 e §5). */}
-      <section className="mt-8 rounded border border-border bg-surface-raised p-6">
-        {worst ? (
-          <>
-            <div className="flex items-center gap-3">
-              <span
-                aria-hidden
-                className="inline-block h-4 w-4 rounded-full"
-                style={{ background: comfortColor(worst.comfort_level ?? 1) }}
-              />
-              <p className="text-xl font-medium">{worst.comfort_label}</p>
-            </div>
-            <p className="mt-2 text-ink-muted">
-              Tratto peggiore previsto: <strong>{worst.name}</strong>, intorno alle{" "}
-              {new Date(worst.eta).toLocaleTimeString("it-IT", {
-                hour: "2-digit",
-                minute: "2-digit",
-                timeZone: "UTC",
-              })}
-              {worst.wave_height != null && (
-                <> — onda {worst.wave_height.toFixed(1)} m</>
-              )}
-              .
-            </p>
-          </>
-        ) : (
-          <p className="text-ink-muted">
-            Previsione non ancora disponibile per questa partenza: il job di refresh non ha
-            ancora materializzato dati per questo corridoio.
+      <RouteForecast
+        slug={route.slug}
+        checkpoints={route.checkpoints}
+        initialDepartureIso={departure.toISOString()}
+        initialTraversata={traversata}
+        slots={slots}
+      />
+
+      <section className="mt-16 max-w-prose" aria-labelledby="leggere">
+        <h2 id="leggere" className="text-xl font-semibold tracking-tight">
+          Come leggere questa previsione
+        </h2>
+        <div className="mt-3 space-y-3 text-ink-muted">
+          <p>
+            La rotta {route.display_name} è divisa in {route.checkpoints.length} punti. Per ognuno
+            si calcola l&apos;ora in cui la nave ci passa, partendo dall&apos;orario scelto e da una
+            durata tipica di {fmtDuration(durationMin)}, e si legge la previsione per quell&apos;ora.
+            Gli orari reali delle compagnie possono differire: usa il selettore per provare le
+            partenze vicine.
           </p>
-        )}
-        <DeparturePicker
-          slug={route.slug}
-          initialDepartureIso={departure.toISOString()}
-          initialTraversata={traversata}
-        />
+          <p>
+            Il verdetto è quello del tratto peggiore, perché è quello che decide com&apos;è la
+            traversata. Altezza d&apos;onda, periodo e direzione rispetto alla rotta contano tutti:
+            il{" "}
+            <Link href="/glossario#comfort" className="underline underline-offset-2">
+              glossario
+            </Link>{" "}
+            spiega come si arriva ai cinque livelli di comfort e cosa significa la confidenza.
+          </p>
+          <p>
+            Le previsioni vengono da più modelli, combinati e confrontati: vedi le{" "}
+            <Link href="/fonti-dati" className="underline underline-offset-2">
+              fonti dei dati
+            </Link>
+            . Non sostituiscono gli avvisi ufficiali né le decisioni della compagnia e del comandante,
+            che hanno l&apos;ultima parola sulla partenza.
+          </p>
+        </div>
       </section>
-
-      <section
-        aria-label="Mappa della rotta"
-        className="mt-8 overflow-hidden rounded border border-border"
-        style={{ aspectRatio: "16 / 9" }}
-      >
-        <RouteMapLoader checkpoints={route.checkpoints} />
-      </section>
-
-      <h2 className="mt-12 text-sm font-medium uppercase tracking-wide text-ink-muted">
-        Checkpoint
-      </h2>
-      <ol className="mt-4 space-y-2">
-        {route.checkpoints.map((cp) => (
-          <li key={cp.seq} className="flex items-baseline justify-between gap-4 text-sm">
-            <span>
-              {cp.seq + 1}. {cp.name}
-              {cp.is_approximate && (
-                <span className="ml-2 text-xs text-ink-muted">(punto approssimato)</span>
-              )}
-            </span>
-            <span className="tabular text-ink-muted">{cp.cumulative_nm} nm</span>
-          </li>
-        ))}
-      </ol>
-
-      <p className="mt-12 text-xs text-ink-muted">
-        Durata tipica della traversata: {Math.round(durationMin / 60)} h. Previsioni basate su
-        Copernicus Marine Service e Open-Meteo — vedi{" "}
-        <Link href="/fonti-dati" className="underline">
-          fonti dei dati
-        </Link>
-        .
-      </p>
     </main>
   );
 }
