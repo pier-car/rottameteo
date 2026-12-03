@@ -1,0 +1,4 @@
+{
+  "_istruzioni": "Un elemento per ogni corsa ricorrente. 'giorni': 0=lunedì ... 6=domenica. 'partenza': ora italiana HH:MM. 'valido_dal'/'valido_al': AAAA-MM-GG oppure null. Inserire solo dati copiati dalle tabelle orarie pubblicate dalla compagnia e indicare in 'fonte' la pagina e la data di consultazione.",
+  "corse": []
+}

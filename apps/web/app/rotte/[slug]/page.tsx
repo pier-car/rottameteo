@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import {
   dataOrNull,
+  fetchOrari,
   fetchPartenze,
   fetchRoute,
   fetchRoutes,
@@ -67,7 +68,11 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
   }
   const route = routeResult.data;
 
-  const departure = nextDefaultDeparture();
+  const orari = await fetchOrari(slug, 7).then(dataOrNull);
+  const sailings = orari?.sailings ?? [];
+  // Con gli orari di linea il default è la prossima corsa, non un'ora a caso.
+  const firstSailing = sailings.find((s) => s.comfort_level != null) ?? sailings[0];
+  const departure = firstSailing ? new Date(firstSailing.departure) : nextDefaultDeparture();
   const [traversata, partenze] = await Promise.all([
     fetchTraversata(slug, departure.toISOString()).then(dataOrNull),
     fetchPartenze(slug, 7).then(dataOrNull),
@@ -166,6 +171,8 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
         initialDepartureIso={departure.toISOString()}
         initialTraversata={traversata}
         slots={slots}
+        sailings={sailings}
+        hasSchedule={orari?.has_schedule ?? false}
       />
 
       <section className="mt-16 max-w-prose" aria-labelledby="leggere">
