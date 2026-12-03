@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import lru_cache
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -39,7 +40,20 @@ def get_engine() -> AsyncEngine:
         url = url.replace("postgres://", "postgresql+asyncpg://", 1)
     elif url.startswith("postgresql://") and "+asyncpg" not in url:
         url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    return create_async_engine(url, pool_pre_ping=True)
+
+    # Neon aggiunge sslmode/channel_binding alla connection string (convenzioni
+    # libpq): il dialetto asyncpg di SQLAlchemy li passa pari pari come kwargs a
+    # asyncpg.connect(), che non li conosce e alza TypeError. Si tolgono dall'URL
+    # e si chiede la stessa cosa (TLS) nel modo che asyncpg capisce, sotto —
+    # solo se era stato richiesto, per non forzare TLS su un Postgres locale.
+    parts = urlsplit(url)
+    params = dict(parse_qsl(parts.query))
+    wants_tls = params.pop("sslmode", "disable") != "disable"
+    params.pop("channel_binding", None)
+    url = urlunsplit(parts._replace(query=urlencode(params)))
+
+    connect_args = {"ssl": True} if wants_tls else {}
+    return create_async_engine(url, pool_pre_ping=True, connect_args=connect_args)
 
 
 @lru_cache
