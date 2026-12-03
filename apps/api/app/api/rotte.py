@@ -16,6 +16,7 @@ from app.comfort import COMFORT_INDEX_VERSION
 from app.config import get_settings
 from app.crossing import OrientedCheckpoint, evaluate_crossing, orient_checkpoints
 from app.db import get_session
+from app.schedule import load_services, upcoming_sailings
 
 router = APIRouter(prefix="/api/v1")
 
@@ -282,4 +283,57 @@ async def get_partenze(
         "comfort_index_version": COMFORT_INDEX_VERSION,
         "updated_at": updated_at.isoformat() if updated_at else None,
         "departures": departures,
+    }
+
+
+@router.get("/rotte/{slug}/orari")
+async def get_orari(
+    slug: str,
+    giorni: int = Query(7, ge=1, le=MAX_DEPARTURE_DAYS),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Le corse di linea delle compagnie nei prossimi giorni, ciascuna con il verdetto.
+
+    Una corsa compare con il verdetto solo se la previsione copre tutta la traversata."""
+    _public_filter(slug)
+    route = await _load_route(session, slug)
+    services = load_services()
+    now = datetime.now(UTC)
+    sailings = upcoming_sailings(services, slug, now, giorni)
+    if not sailings:
+        return {
+            "route_slug": slug,
+            "updated_at": None,
+            "sailings": [],
+            "has_schedule": any(s.route == slug for s in services),
+        }
+    checkpoints = await _load_checkpoints(session, route)
+    series, updated_at = await _load_series(session, checkpoints)
+    out = []
+    for service, dep in sailings:
+        duration = service.duration_min or route["duration_min"]
+        item = {
+            "company": service.company,
+            "ship": service.ship,
+            "departure": dep.isoformat(),
+            "duration_min": duration,
+            "source": service.source,
+        }
+        if duration and len(checkpoints) >= 2:
+            result = evaluate_crossing(checkpoints, series, dep, duration)
+            worst = result["worst_leg"]
+            if result["complete"] and worst is not None:
+                item.update(
+                    comfort_level=worst["comfort_level"],
+                    comfort_label=worst["comfort_label"],
+                    hs_eff=worst["hs_eff"],
+                    worst_name=worst["name"],
+                    confidence=result["confidence"],
+                )
+        out.append(item)
+    return {
+        "route_slug": slug,
+        "updated_at": updated_at.isoformat() if updated_at else None,
+        "sailings": out,
+        "has_schedule": True,
     }

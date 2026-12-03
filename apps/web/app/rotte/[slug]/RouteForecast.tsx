@@ -11,6 +11,7 @@ import {
   type Checkpoint,
   type CrossingLeg,
   type PartenzaSlot,
+  type Sailing,
   type Traversata,
 } from "@/lib/api";
 import { comfortColor } from "@/lib/comfort";
@@ -32,6 +33,8 @@ interface RouteForecastProps {
   initialDepartureIso: string;
   initialTraversata: Traversata | null;
   slots: PartenzaSlot[];
+  sailings: Sailing[];
+  hasSchedule: boolean;
 }
 
 const col = (legs: CrossingLeg[], pick: (l: CrossingLeg) => number | null | undefined) =>
@@ -70,6 +73,8 @@ export default function RouteForecast({
   initialDepartureIso,
   initialTraversata,
   slots,
+  sailings,
+  hasSchedule,
 }: RouteForecastProps) {
   const [departureIso, setDepartureIso] = useState(initialDepartureIso);
   const [inputValue, setInputValue] = useState(toRomeInputValue(initialDepartureIso));
@@ -206,9 +211,68 @@ export default function RouteForecast({
         </div>
       </section>
 
+      {sailings.length > 0 && (
+        <section className="mt-12" aria-labelledby="corse">
+          <h2 id="corse" className="text-2xl font-semibold tracking-tight">
+            Corse in programma
+          </h2>
+          <p className="mt-2 max-w-prose text-sm text-ink-muted">
+            Le partenze di linea dei prossimi giorni, con il verdetto per ciascuna. Scegline una per
+            vedere il dettaglio.
+          </p>
+          <ul className="mt-4 grid gap-2">
+            {sailings.map((s) => {
+              const selected = s.departure === departureIso;
+              return (
+                <li key={`${s.company}-${s.ship}-${s.departure}`}>
+                  <button
+                    type="button"
+                    onClick={() => void select(s.departure)}
+                    aria-pressed={selected}
+                    className={`panel flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-3 text-left ${
+                      selected ? "border-accent" : ""
+                    }`}
+                  >
+                    <span>
+                      <span className="tabular block text-sm text-ink-muted">
+                        {fmtDayTime(s.departure)}
+                      </span>
+                      <span className="font-medium">
+                        {s.company}
+                        {s.ship && <span className="text-ink-muted"> · {s.ship}</span>}
+                      </span>
+                    </span>
+                    {s.comfort_level != null ? (
+                      <span className="flex items-center gap-2 text-sm">
+                        <span
+                          aria-hidden
+                          className="inline-block h-2.5 w-2.5 rounded-full"
+                          style={{ background: comfortColor(s.comfort_level) }}
+                        />
+                        {s.comfort_label}
+                        {s.confidence && <ConfidenceBadge confidence={s.confidence} />}
+                      </span>
+                    ) : (
+                      <span className="text-sm text-ink-muted">Previsione non ancora disponibile</span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {!hasSchedule && (
+        <p className="panel mt-8 p-4 text-sm text-ink-muted">
+          Gli orari di linea delle compagnie su questa rotta non sono ancora inseriti: puoi
+          comunque scegliere tu l&apos;orario di partenza.
+        </p>
+      )}
+
       <section className="mt-12" aria-labelledby="quando">
         <h2 id="quando" className="text-2xl font-semibold tracking-tight">
-          Quando conviene partire
+          {sailings.length > 0 ? "Altri orari di partenza" : "Quando conviene partire"}
         </h2>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           Una barra ogni tre ore. L&apos;altezza è l&apos;onda equivalente nel tratto peggiore della

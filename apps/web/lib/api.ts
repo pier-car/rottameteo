@@ -94,6 +94,26 @@ export interface Partenze {
   departures: PartenzaSlot[];
 }
 
+export interface Sailing {
+  company: string;
+  ship: string | null;
+  departure: string;
+  duration_min: number | null;
+  source: string | null;
+  comfort_level?: number;
+  comfort_label?: string;
+  hs_eff?: number;
+  worst_name?: string;
+  confidence?: Confidence | null;
+}
+
+export interface Orari {
+  route_slug: string;
+  updated_at: string | null;
+  has_schedule: boolean;
+  sailings: Sailing[];
+}
+
 export interface SkillScore {
   source_code: string;
   corridor_slug: string | null;
@@ -148,6 +168,9 @@ export const fetchTraversata = (slug: string, partenzaIso: string) =>
     `/api/v1/rotte/${slug}/traversata?partenza=${encodeURIComponent(partenzaIso)}`,
     3600,
   );
+
+export const fetchOrari = (slug: string, giorni = 7) =>
+  apiGet<Orari>(`/api/v1/rotte/${slug}/orari?giorni=${giorni}`, 3600);
 
 export const fetchPartenze = (slug: string, giorni = 7) =>
   apiGet<Partenze>(`/api/v1/rotte/${slug}/partenze?giorni=${giorni}`, 3600);
