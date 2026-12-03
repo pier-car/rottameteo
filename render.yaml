@@ -1,0 +1,58 @@
+# Render Blueprint — crea web service + cron job in un solo "New > Blueprint".
+# Vedi README.md "Cosa resta da fare" per le variabili da compilare in dashboard
+# (sync: false = Render chiede il valore all'import, non lo legge da qui).
+#
+# Orario del cron: 07:30, 13:30, 21:30, 01:30 UTC (ARCHITECTURE.md §4.1,
+# REFRESH_CRON_UTC) → "30 1,7,13,21 * * *".
+
+envVarGroups:
+  - name: bollettino-shared
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: COPERNICUSMARINE_SERVICE_USERNAME
+        sync: false
+      - key: COPERNICUSMARINE_SERVICE_PASSWORD
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: SITE_URL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_PRO
+        sync: false
+      - key: HEALTHCHECKS_PING_URL
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: OPEN_METEO_API_KEY
+        sync: false
+
+services:
+  - type: web
+    name: bollettino-api
+    runtime: python
+    plan: free
+    rootDir: apps/api
+    buildCommand: pip install -e .
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVarGroups:
+      - bollettino-shared
+
+  - type: cron
+    name: bollettino-refresh
+    runtime: python
+    plan: free
+    rootDir: apps/api
+    schedule: "30 1,7,13,21 * * *"
+    buildCommand: pip install -e .
+    startCommand: python scripts/run_refresh.py
+    envVarGroups:
+      - bollettino-shared

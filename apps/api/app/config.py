@@ -23,7 +23,6 @@ class Settings(BaseSettings):
     healthchecks_ping_url: str = ""
     sentry_dsn: str = ""
     site_url: str = "http://localhost:3000"
-    api_base_url: str = "http://localhost:8000"
 
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
