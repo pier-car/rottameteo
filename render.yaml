@@ -43,8 +43,8 @@ services:
     rootDir: apps/api
     buildCommand: pip install -e .
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    envVarGroups:
-      - bollettino-shared
+    envVars:
+      - fromGroup: bollettino-shared
 
   - type: cron
     name: bollettino-refresh
@@ -54,5 +54,5 @@ services:
     schedule: "30 1,7,13,21 * * *"
     buildCommand: pip install -e .
     startCommand: python scripts/run_refresh.py
-    envVarGroups:
-      - bollettino-shared
+    envVars:
+      - fromGroup: bollettino-shared
