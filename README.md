@@ -76,8 +76,15 @@ Nell'ordine in cui serve farle:
    Healthchecks.io (dead man's switch sul job — `HEALTHCHECKS_PING_URL`), Sentry
    (`SENTRY_DSN`). Il sito funziona senza, più lento e senza alert se il job si ferma.
 7. **Hosting**: Vercel per `apps/web` (collegare il repo, variabili d'ambiente dal punto
-   1/3), Render per `apps/api` con un **cron job** schedulato su
-   `python scripts/run_refresh.py` (orari in `REFRESH_CRON_UTC`, ARCHITECTURE.md §4.1).
+   1/3), Render (piano free, solo servizio web) per `apps/api`. Il job di refresh **non**
+   gira su Render (nessun piano gratuito per i "cron"): gira da GitHub Actions
+   (`.github/workflows/refresh.yml`, 07:30/13:30/21:30/01:30 UTC, ARCHITECTURE.md §4.1).
+   Impostare in GitHub → Settings → Secrets and variables → Actions → *New repository
+   secret* questi nomi esatti (gli stessi del gruppo `bollettino-shared` in `render.yaml`):
+   `DATABASE_URL`, `COPERNICUSMARINE_SERVICE_USERNAME`, `COPERNICUSMARINE_SERVICE_PASSWORD`,
+   `BETTER_AUTH_SECRET`, `SITE_URL`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+   `STRIPE_PRICE_PRO`, `HEALTHCHECKS_PING_URL`, `SENTRY_DSN`, `UPSTASH_REDIS_REST_URL`,
+   `UPSTASH_REDIS_REST_TOKEN`, `OPEN_METEO_API_KEY`. Quelli opzionali possono restare vuoti.
    `SITE_URL` e `API_BASE_URL` vanno aggiornati con i domini reali una volta assegnati.
 8. **Dominio**: `bollettinodirotta.it` è libero ma non registrato (SKILLS.md §0) — fin
    qui si può testare su sottodomini gratuiti Vercel/Render, come previsto.

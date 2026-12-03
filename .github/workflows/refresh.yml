@@ -1,0 +1,43 @@
+name: Refresh forecasts
+
+# Il job di refresh gira qui, non su Render: Render non ha un piano gratuito
+# per i servizi "cron" (solo "web" lo ha) — vedi render.yaml e README.md.
+
+on:
+  schedule:
+    # 07:30, 13:30, 21:30, 01:30 UTC — ARCHITECTURE.md §4.1 (REFRESH_CRON_UTC).
+    - cron: "30 1,7,13,21 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13" # apps/api/pyproject.toml: requires-python >=3.13
+
+      - name: Install dependencies
+        run: pip install -e .
+
+      - name: Run refresh job
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          STRIPE_PRICE_PRO: ${{ secrets.STRIPE_PRICE_PRO }}
+          HEALTHCHECKS_PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          OPEN_METEO_API_KEY: ${{ secrets.OPEN_METEO_API_KEY }}
+        run: python scripts/run_refresh.py

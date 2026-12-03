@@ -1,9 +1,12 @@
-# Render Blueprint — crea web service + cron job in un solo "New > Blueprint".
+# Render Blueprint — "New > Blueprint" crea il web service di apps/api.
 # Vedi README.md "Cosa resta da fare" per le variabili da compilare in dashboard
 # (sync: false = Render chiede il valore all'import, non lo legge da qui).
 #
-# Orario del cron: 07:30, 13:30, 21:30, 01:30 UTC (ARCHITECTURE.md §4.1,
-# REFRESH_CRON_UTC) → "30 1,7,13,21 * * *".
+# Il job di refresh periodico NON è qui: Render non ha un piano gratuito per i
+# servizi "cron" (solo "web" lo ha), quindi girerebbe a pagamento — violando il
+# vincolo di costo zero. Gira invece da GitHub Actions
+# (.github/workflows/refresh.yml), sullo stesso schedule (REFRESH_CRON_UTC,
+# ARCHITECTURE.md §4.1).
 
 envVarGroups:
   - name: bollettino-shared
@@ -43,16 +46,5 @@ services:
     rootDir: apps/api
     buildCommand: pip install -e .
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    envVars:
-      - fromGroup: bollettino-shared
-
-  - type: cron
-    name: bollettino-refresh
-    runtime: python
-    plan: free
-    rootDir: apps/api
-    schedule: "30 1,7,13,21 * * *"
-    buildCommand: pip install -e .
-    startCommand: python scripts/run_refresh.py
     envVars:
       - fromGroup: bollettino-shared
