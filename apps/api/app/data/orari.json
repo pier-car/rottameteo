@@ -1,4 +1,81 @@
 {
   "_istruzioni": "Un elemento per ogni corsa ricorrente. 'giorni': 0=lunedì ... 6=domenica. 'partenza': ora italiana HH:MM. 'valido_dal'/'valido_al': AAAA-MM-GG oppure null. Inserire solo dati copiati dalle tabelle orarie pubblicate dalla compagnia e indicare in 'fonte' la pagina e la data di consultazione.",
-  "corse": []
+  "corse": [
+    {
+      "rotta": "porto-torres-genova",
+      "compagnia": "Tirrenia",
+      "nave": null,
+      "giorni": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "partenza": "20:30",
+      "durata_min": 660,
+      "valido_dal": null,
+      "valido_al": null,
+      "fonte": "indicazione del titolare del sito (orario abituale), da confrontare con la tabella ufficiale della compagnia"
+    },
+    {
+      "rotta": "porto-torres-genova",
+      "compagnia": "Moby",
+      "nave": null,
+      "giorni": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "partenza": "20:30",
+      "durata_min": 660,
+      "valido_dal": null,
+      "valido_al": null,
+      "fonte": "indicazione del titolare del sito (orario abituale), da confrontare con la tabella ufficiale della compagnia"
+    },
+    {
+      "rotta": "genova-porto-torres",
+      "compagnia": "Tirrenia / Moby",
+      "nave": null,
+      "giorni": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "partenza": "20:00",
+      "durata_min": 660,
+      "valido_dal": null,
+      "valido_al": null,
+      "fonte": "indicazione del titolare del sito (orario abituale), da confrontare con la tabella ufficiale della compagnia"
+    },
+    {
+      "rotta": "genova-porto-torres",
+      "compagnia": "Tirrenia / Moby",
+      "nave": null,
+      "giorni": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "partenza": "20:30",
+      "durata_min": 660,
+      "valido_dal": null,
+      "valido_al": null,
+      "fonte": "indicazione del titolare del sito (orario abituale), da confrontare con la tabella ufficiale della compagnia"
+    }
+  ]
 }
