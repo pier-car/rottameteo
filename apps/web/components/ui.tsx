@@ -39,7 +39,7 @@ const CONFIDENCE_COPY: Record<Confidence, string> = {
 export function ConfidenceBadge({ confidence }: { confidence: Confidence }) {
   const filled = confidence === "alta" ? 3 : confidence === "media" ? 2 : 1;
   return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-sm">
+    <span className="inline-flex items-center gap-2 rounded-full border border-border-strong bg-surface/60 px-3 py-1 text-sm">
       <span aria-hidden className="inline-flex items-end gap-0.5">
         {[1, 2, 3].map((n) => (
           <span

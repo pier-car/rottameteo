@@ -104,9 +104,9 @@ export default async function FontiDatiPage() {
               Errore dei modelli rispetto alle osservazioni, per fonte e orizzonte di previsione.
               RMSE e bias sono in metri.
             </p>
-            <div className="mt-4 overflow-x-auto rounded border border-border">
+            <div className="mt-4 overflow-x-auto panel">
               <table className="w-full min-w-[560px] text-left text-sm">
-                <thead className="bg-surface-raised text-xs uppercase tracking-wide text-ink-muted">
+                <thead className="text-xs uppercase tracking-[0.1em] text-ink-muted">
                   <tr>
                     <th className="px-3 py-2 font-medium">Fonte</th>
                     <th className="px-3 py-2 font-medium">Orizzonte</th>

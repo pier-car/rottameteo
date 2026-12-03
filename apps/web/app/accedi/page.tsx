@@ -32,7 +32,7 @@ export default function AccediPage() {
 
   return (
     <main className="mx-auto w-full max-w-sm px-6 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">
+      <h1 className="font-display text-3xl font-semibold tracking-tight">
         {mode === "signin" ? "Accedi" : "Crea un account"}
       </h1>
 
@@ -48,7 +48,7 @@ export default function AccediPage() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1 w-full rounded border border-border bg-surface-raised px-3 py-2"
+              className="mt-1 w-full rounded-lg border border-border-strong bg-surface px-3 py-2"
             />
           </div>
         )}
@@ -62,7 +62,7 @@ export default function AccediPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded border border-border bg-surface-raised px-3 py-2"
+            className="mt-1 w-full rounded-lg border border-border-strong bg-surface px-3 py-2"
           />
         </div>
         <div>
@@ -76,7 +76,7 @@ export default function AccediPage() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded border border-border bg-surface-raised px-3 py-2"
+            className="mt-1 w-full rounded-lg border border-border-strong bg-surface px-3 py-2"
           />
         </div>
 

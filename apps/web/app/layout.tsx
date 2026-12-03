@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Public_Sans } from "next/font/google";
+import { Bricolage_Grotesque, IBM_Plex_Mono, Public_Sans } from "next/font/google";
 import Link from "next/link";
 
 import AuthNavLink from "@/components/AuthNavLink";
@@ -12,6 +12,11 @@ const publicSans = Public_Sans({
   subsets: ["latin"],
 });
 
+const bricolage = Bricolage_Grotesque({
+  variable: "--font-display",
+  subsets: ["latin"],
+});
+
 const plexMono = IBM_Plex_Mono({
   variable: "--font-mono",
   weight: ["400", "500"],
@@ -19,10 +24,8 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f7f8" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1620" },
-  ],
+  themeColor: "#08121a",
+  colorScheme: "dark",
 };
 
 export const metadata: Metadata = {
@@ -67,7 +70,7 @@ const NAV = [
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="it" className={`${publicSans.variable} ${plexMono.variable} h-full`}>
+    <html lang="it" className={`${publicSans.variable} ${bricolage.variable} ${plexMono.variable} h-full`}>
       <body className="flex min-h-full flex-col bg-surface text-ink antialiased">
         <script
           type="application/ld+json"
@@ -79,14 +82,32 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Vai al contenuto
         </a>
-        <header className="border-b border-border">
-          <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4">
-            <Link href="/" className="font-semibold tracking-tight">
-              Bollettino di Rotta
+        <header className="sticky top-0 z-40 border-b border-border/70 bg-surface/80 backdrop-blur-md">
+          <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-3.5">
+            <Link href="/" className="group flex items-center gap-2.5">
+              <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden className="shrink-0">
+                <rect x="0.5" y="0.5" width="25" height="25" rx="7" fill="#0e1b27" stroke="#2d4559" />
+                <path
+                  d="M5 18 C 9 18, 9 9, 13 9 S 17 17, 21 8"
+                  fill="none"
+                  stroke="#6cc1d6"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+                <circle cx="5" cy="18" r="1.8" fill="#e9f0f3" />
+                <circle cx="21" cy="8" r="1.8" fill="#e9f0f3" />
+              </svg>
+              <span className="font-display text-[17px] font-semibold tracking-tight">
+                Bollettino di Rotta
+              </span>
             </Link>
             <nav aria-label="Principale" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
               {NAV.map((item) => (
-                <Link key={item.href} href={item.href} className="text-ink-muted hover:text-ink">
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="text-ink-muted transition-colors hover:text-ink"
+                >
                   {item.label}
                 </Link>
               ))}
@@ -97,7 +118,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div id="contenuto" className="flex flex-1 flex-col">
           {children}
         </div>
-        <footer className="mt-16 border-t border-border">
+        <footer className="mt-24 border-t border-border/70">
           <div className="mx-auto w-full max-w-5xl space-y-3 px-6 py-8 text-xs leading-relaxed text-ink-muted">
             <p>
               Previsioni elaborate da dati{" "}

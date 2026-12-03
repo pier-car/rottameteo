@@ -79,9 +79,9 @@ export default function GlossarioPage() {
           dell&apos;onda. È la scala usata nei bollettini italiani, per questo il sito la riporta
           accanto a ogni valore.
         </p>
-        <div className="mt-4 overflow-x-auto rounded border border-border">
+        <div className="mt-4 overflow-x-auto panel">
           <table className="w-full text-left text-sm">
-            <thead className="bg-surface-raised text-xs uppercase tracking-wide text-ink-muted">
+            <thead className="text-xs uppercase tracking-[0.1em] text-ink-muted">
               <tr>
                 <th className="px-3 py-2 font-medium">Grado</th>
                 <th className="px-3 py-2 font-medium">Stato del mare</th>

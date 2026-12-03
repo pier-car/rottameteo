@@ -36,7 +36,7 @@ export default function ArticleShell({ path, title, description, children }: Art
   ];
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-14 sm:py-16">
+    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12 sm:py-16">
       {jsonLd.map((block, i) => (
         <script
           key={i}
@@ -50,8 +50,8 @@ export default function ArticleShell({ path, title, description, children }: Art
         </Link>{" "}
         › <span className="text-ink">{title}</span>
       </nav>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
-      <div className="mt-8 space-y-10 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_p]:mt-3 [&_p]:max-w-prose [&_p]:leading-relaxed [&_p]:text-ink-muted [&_strong]:text-ink">
+      <h1 className="rise font-display mt-4 text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">{title}</h1>
+      <div className="mt-8 space-y-10 [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_a]:text-accent [&_a]:underline-offset-4 [&_code]:rounded [&_code]:bg-surface-high [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-xs [&_p]:mt-3 [&_p]:max-w-prose [&_p]:leading-relaxed [&_p]:text-ink-muted [&_strong]:text-ink">
         {children}
       </div>
     </main>

@@ -35,7 +35,7 @@ export default function DepartureWindows({ slots, selectedIso, onSelect }: Depar
 
   if (slots.length === 0) {
     return (
-      <p className="rounded border border-border bg-surface-raised p-4 text-sm text-ink-muted">
+      <p className="panel p-4 text-sm text-ink-muted">
         Le partenze dei prossimi giorni non sono ancora disponibili.
       </p>
     );
@@ -152,7 +152,7 @@ export default function DepartureWindows({ slots, selectedIso, onSelect }: Depar
         {hovered && hover != null && (
           <div
             role="status"
-            className="pointer-events-none absolute z-10 min-w-44 rounded border border-border bg-surface px-3 py-2 text-xs shadow-lg"
+            className="pointer-events-none absolute z-10 min-w-44 rounded-lg border border-border-strong bg-surface-high px-3 py-2 text-xs shadow-xl"
             style={{
               top: 4,
               left: xAt(hover) > width / 2 ? undefined : xAt(hover) + 14,
@@ -175,9 +175,9 @@ export default function DepartureWindows({ slots, selectedIso, onSelect }: Depar
         <summary className="cursor-pointer text-ink-muted hover:text-ink">
           Mostra le partenze in tabella
         </summary>
-        <div className="mt-2 max-h-72 overflow-auto rounded border border-border">
+        <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-border">
           <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 bg-surface-raised text-xs uppercase tracking-wide text-ink-muted">
+            <thead className="sticky top-0 bg-surface-high text-xs uppercase tracking-wide text-ink-muted">
               <tr>
                 <th className="px-3 py-2 font-medium">Partenza</th>
                 <th className="px-3 py-2 font-medium">Mare</th>
