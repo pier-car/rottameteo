@@ -62,7 +62,7 @@ export default function AccountPage() {
   return (
     <main className="mx-auto w-full max-w-2xl px-6 py-16">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Il tuo account</h1>
+        <h1 className="font-display text-3xl font-semibold tracking-tight">Il tuo account</h1>
         <button
           onClick={() => signOut().then(() => router.push("/"))}
           className="text-sm text-ink-muted underline"
@@ -72,7 +72,7 @@ export default function AccountPage() {
       </div>
       <p className="mt-1 text-ink-muted">{session.user.email}</p>
 
-      <section className="mt-10 rounded border border-border bg-surface-raised p-6">
+      <section className="mt-10 rounded-lg border border-border-strong bg-surface p-6">
         <h2 className="text-sm font-medium uppercase tracking-wide text-ink-muted">
           Piano Pro
         </h2>
@@ -104,7 +104,7 @@ export default function AccountPage() {
               value={routeSlug}
               onChange={(e) => setRouteSlug(e.target.value)}
               placeholder="porto-torres-genova"
-              className="mt-1 rounded border border-border bg-surface-raised px-3 py-2 text-sm"
+              className="mt-1 rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm"
             />
           </div>
           <div>
@@ -115,7 +115,7 @@ export default function AccountPage() {
               id="threshold"
               value={threshold}
               onChange={(e) => setThreshold(Number(e.target.value))}
-              className="mt-1 rounded border border-border bg-surface-raised px-3 py-2 text-sm"
+              className="mt-1 rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm"
             >
               <option value={2}>Buona</option>
               <option value={3}>Movimentata</option>
@@ -125,7 +125,7 @@ export default function AccountPage() {
           </div>
           <button
             type="submit"
-            className="rounded border border-border bg-surface-raised px-4 py-2 text-sm font-medium"
+            className="rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-medium"
           >
             Aggiungi alert
           </button>

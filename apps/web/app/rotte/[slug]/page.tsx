@@ -121,7 +121,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
   const companies = route.companies.map((c) => c.name);
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12 sm:py-16">
+    <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10 sm:py-14">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
@@ -142,17 +142,17 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
         › <span className="text-ink">{route.display_name}</span>
       </nav>
 
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+      <h1 className="rise font-display mt-4 text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
         Meteo traghetto {route.origin_name} → {route.dest_name}
       </h1>
-      <p className="mt-2 text-ink-muted">
+      <p className="rise rise-1 tabular mt-3 text-sm text-ink-muted">
         {route.distance_nm} miglia nautiche · circa {fmtDuration(durationMin)} ·{" "}
         {route.checkpoints.length} punti di previsione
         {companies.length > 0 && <> · {companies.join(", ")}</>}
       </p>
       {route.opposite && (
         <p className="mt-2 text-sm">
-          <Link href={`/rotte/${route.opposite.slug}`} className="underline underline-offset-2">
+          <Link href={`/rotte/${route.opposite.slug}`} className="text-accent underline-offset-4 hover:underline">
             Vai alla traversata di ritorno: {route.opposite.display_name}
           </Link>
         </p>

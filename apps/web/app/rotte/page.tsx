@@ -18,7 +18,7 @@ export default async function RoutesIndexPage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-14 sm:py-16">
-      <h1 className="text-3xl font-semibold tracking-tight">Rotte</h1>
+      <h1 className="rise font-display text-4xl font-semibold tracking-tight sm:text-5xl">Rotte</h1>
       <p className="mt-3 max-w-prose text-ink-muted">
         Per ora il sito copre la Porto Torres – Genova, nei due sensi. Altre rotte e altre
         compagnie arriveranno quando le previsioni su quei percorsi saranno verificate con la
@@ -27,12 +27,12 @@ export default async function RoutesIndexPage() {
       {routes.length === 0 ? (
         <p className="mt-8 text-ink-muted">Elenco non disponibile in questo momento.</p>
       ) : (
-        <ul className="mt-8 divide-y divide-border border-y border-border">
+        <ul className="panel mt-8 divide-y divide-border">
           {routes.map((route) => (
             <li key={route.slug}>
               <Link
                 href={`/rotte/${route.slug}`}
-                className="flex items-baseline justify-between gap-4 py-4 hover:text-accent"
+                className="flex items-baseline justify-between gap-4 px-5 py-4 transition-colors hover:text-accent"
               >
                 <span className="font-medium">{route.display_name}</span>
                 <span className="tabular text-sm text-ink-muted">{route.distance_nm} nm</span>

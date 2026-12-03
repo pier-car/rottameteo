@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import DepartureWindows from "@/components/charts/DepartureWindows";
 import ProfileChart from "@/components/charts/ProfileChart";
+import CrossingRibbon from "@/components/CrossingRibbon";
 import { ComfortLegend, ConfidenceBadge } from "@/components/ui";
 import {
   fetchTraversataClient,
@@ -35,6 +36,30 @@ interface RouteForecastProps {
 
 const col = (legs: CrossingLeg[], pick: (l: CrossingLeg) => number | null | undefined) =>
   legs.map((l) => pick(l) ?? null);
+
+const values = (legs: CrossingLeg[], pick: (l: CrossingLeg) => number | null | undefined) =>
+  legs.map(pick).filter((v): v is number => v != null);
+const maxOf = (legs: CrossingLeg[], pick: (l: CrossingLeg) => number | null | undefined) => {
+  const v = values(legs, pick);
+  return v.length ? Math.max(...v) : null;
+};
+const meanOf = (legs: CrossingLeg[], pick: (l: CrossingLeg) => number | null | undefined) => {
+  const v = values(legs, pick);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+
+function Stat({ label, value, unit, hint }: { label: string; value: string; unit: string; hint?: string }) {
+  return (
+    <div>
+      <dt className="text-xs uppercase tracking-[0.12em] text-ink-muted">{label}</dt>
+      <dd className="mt-1.5">
+        <span className="font-display text-3xl font-semibold tabular-nums tracking-tight">{value}</span>{" "}
+        <span className="text-sm text-ink-muted">{unit}</span>
+        {hint && <span className="block text-xs text-ink-muted">{hint}</span>}
+      </dd>
+    </div>
+  );
+}
 
 /** Tutto ciò che dipende dall'orario di partenza scelto. Il primo render (verdetto, mappa,
  * grafici, tabella) arriva già nell'HTML del server per l'orario di default: chi cambia
@@ -82,46 +107,66 @@ export default function RouteForecast({
       <section
         aria-label="Verdetto per la partenza scelta"
         aria-busy={loading}
-        className="mt-8 rounded border border-border bg-surface-raised p-6"
+        className="panel rise rise-1 relative mt-8 overflow-hidden p-6 sm:p-8"
+        style={
+          worst && complete
+            ? {
+                backgroundImage: `radial-gradient(640px 260px at 88% -10%, ${comfortColor(worst.comfort_level ?? 1)}2e, transparent 70%)`,
+              }
+            : undefined
+        }
       >
         {worst && complete ? (
           <>
-            <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+            <p className="tabular text-xs uppercase tracking-[0.14em] text-ink-muted">
               Partenza {fmtDayTime(departureIso)}
               {traversata && <> · arrivo previsto {fmtTime(traversata.arrival)}</>}
             </p>
-            <div className="mt-2 flex items-center gap-3">
-              <span
-                aria-hidden
-                className="inline-block h-5 w-5 shrink-0 rounded-full"
-                style={{ background: comfortColor(worst.comfort_level ?? 1) }}
-              />
-              <p className="text-2xl font-semibold tracking-tight">
-                Traversata {worst.comfort_label?.toLowerCase()}
-              </p>
-            </div>
-            <p className="mt-3 max-w-prose text-ink-muted">
-              Il tratto più impegnativo è <strong className="text-ink">{worst.name}</strong>, intorno
-              alle {fmtTime(worst.eta)}: onda di {fmt1(worst.wave_height)} m
+            <p className="font-display mt-3 text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">
+              Traversata{" "}
+              <span style={{ color: comfortColor(worst.comfort_level ?? 1) }}>
+                {worst.comfort_label?.toLowerCase()}
+              </span>
+            </p>
+            <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-ink-muted">
+              Il tratto più impegnativo è <strong className="font-medium text-ink">{worst.name}</strong>,
+              intorno alle {fmtTime(worst.eta)}: onda di {fmt1(worst.wave_height)} m
               {worst.wave_peak_period != null && <> con periodo di {fmt0(worst.wave_peak_period)} s</>}
               {worst.wave_direction != null && <> da {compass(worst.wave_direction)}</>}
               {worst.douglas_label && (
                 <>
-                  , mare <em className="not-italic text-ink">{worst.douglas_label.toLowerCase()}</em>{" "}
-                  (grado Douglas {worst.douglas_grade})
+                  , mare {worst.douglas_label.toLowerCase()} (grado Douglas {worst.douglas_grade})
                 </>
               )}
-              . Con l&apos;angolo fra onda e rotta e la ripidezza, l&apos;onda che la nave sente
-              equivale a {fmt1(worst.hs_eff)} m.
+              . Per l&apos;angolo con la rotta e la ripidezza, la nave sente un&apos;onda di{" "}
+              {fmt1(worst.hs_eff)} m.
             </p>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              {traversata?.confidence && <ConfidenceBadge confidence={traversata.confidence} />}
-              {traversata?.confidence_reason && (
-                <span className="text-sm text-ink-muted">{traversata.confidence_reason}</span>
-              )}
+
+            <div className="mt-8">
+              <CrossingRibbon legs={legs} />
             </div>
+
+            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border pt-6 sm:grid-cols-4">
+              <Stat label="Onda massima" value={fmt1(maxOf(legs, (l) => l.wave_height))} unit="m" />
+              <Stat
+                label="Vento massimo"
+                value={fmt0(maxOf(legs, (l) => l.wind_speed_kn))}
+                unit="nodi"
+                hint={`raffiche ${fmt0(maxOf(legs, (l) => l.wind_gusts_kn))}`}
+              />
+              <Stat label="Temperatura del mare" value={fmt1(meanOf(legs, (l) => l.sea_surface_temperature))} unit="°C" />
+              <div>
+                <dt className="text-xs uppercase tracking-[0.12em] text-ink-muted">Confidenza</dt>
+                <dd className="mt-2">
+                  {traversata?.confidence && <ConfidenceBadge confidence={traversata.confidence} />}
+                </dd>
+              </div>
+            </dl>
+            {traversata?.confidence_reason && (
+              <p className="mt-4 text-sm text-ink-muted">{traversata.confidence_reason}.</p>
+            )}
             {traversata?.updated_at && (
-              <p className="mt-3 text-xs text-ink-muted">
+              <p className="tabular mt-2 text-xs text-ink-muted">
                 Previsioni aggiornate {fmtDayTime(traversata.updated_at)} (ora italiana).
               </p>
             )}
@@ -140,9 +185,9 @@ export default function RouteForecast({
           </p>
         )}
 
-        <div className="mt-6 border-t border-border pt-5">
+        <div className="mt-8 border-t border-border pt-6">
           <label className="block text-sm font-medium" htmlFor="departure">
-            Orario di partenza <span className="font-normal text-ink-muted">(ora italiana)</span>
+            Cambia orario di partenza <span className="font-normal text-ink-muted">(ora italiana)</span>
           </label>
           <input
             id="departure"
@@ -150,7 +195,7 @@ export default function RouteForecast({
             step={900}
             value={inputValue}
             onChange={(e) => onInput(e.target.value)}
-            className="tabular mt-1 rounded border border-border bg-surface px-3 py-2"
+            className="tabular mt-2 rounded-lg border border-border-strong bg-surface px-3 py-2 transition-colors hover:border-accent"
           />
           {loading && <p className="mt-2 text-sm text-ink-muted">Calcolo in corso…</p>}
           {failed && (
@@ -162,14 +207,14 @@ export default function RouteForecast({
       </section>
 
       <section className="mt-12" aria-labelledby="quando">
-        <h2 id="quando" className="text-xl font-semibold tracking-tight">
+        <h2 id="quando" className="text-2xl font-semibold tracking-tight">
           Quando conviene partire
         </h2>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           Una barra ogni tre ore. L&apos;altezza è l&apos;onda equivalente nel tratto peggiore della
           traversata, il colore il livello di comfort. Clicca una barra per vedere il dettaglio.
         </p>
-        <div className="mt-4 rounded border border-border bg-surface-raised p-4">
+        <div className="panel mt-4 p-4 sm:p-5">
           <DepartureWindows slots={slots} selectedIso={departureIso} onSelect={select} />
           <div className="mt-4 border-t border-border pt-3">
             <ComfortLegend />
@@ -179,13 +224,13 @@ export default function RouteForecast({
 
       <section
         aria-label="Mappa della rotta"
-        className="mt-12 aspect-[4/3] overflow-hidden rounded border border-border sm:aspect-video"
+        className="panel mt-12 aspect-[4/3] overflow-hidden sm:aspect-video"
       >
         <RouteMapLoader checkpoints={checkpoints} legs={legs} />
       </section>
 
       <section className="mt-12" aria-labelledby="lungo">
-        <h2 id="lungo" className="text-xl font-semibold tracking-tight">
+        <h2 id="lungo" className="text-2xl font-semibold tracking-tight">
           Condizioni lungo la rotta
         </h2>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
@@ -232,12 +277,12 @@ export default function RouteForecast({
       </section>
 
       <section className="mt-12" aria-labelledby="tabella">
-        <h2 id="tabella" className="text-xl font-semibold tracking-tight">
+        <h2 id="tabella" className="text-2xl font-semibold tracking-tight">
           Checkpoint, uno per uno
         </h2>
-        <div className="mt-4 overflow-x-auto rounded border border-border">
+        <div className="panel mt-4 overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-surface-raised text-xs uppercase tracking-wide text-ink-muted">
+            <thead className="text-xs uppercase tracking-[0.1em] text-ink-muted">
               <tr>
                 <th className="px-3 py-2 font-medium">Punto</th>
                 <th className="px-3 py-2 font-medium">Passaggio</th>

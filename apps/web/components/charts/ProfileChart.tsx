@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import type { CrossingLeg } from "@/lib/api";
 import { fmtTime } from "@/lib/format";
@@ -58,6 +58,7 @@ export default function ProfileChart({
   zeroBased = true,
 }: ProfileChartProps) {
   const { ref, width } = useWidth();
+  const gradientId = useId();
   const [hover, setHover] = useState<number | null>(null);
   const frame = useRef<number | null>(null);
 
@@ -117,7 +118,7 @@ export default function ProfileChart({
     : `${title}: dati non disponibili.`;
 
   return (
-    <figure className="min-w-0 rounded border border-border bg-surface-raised p-4">
+    <figure className="panel min-w-0 p-4">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <span className="font-medium">{title}</span>
         {series.length > 1 && (
@@ -229,6 +230,25 @@ export default function ProfileChart({
                     ),
                 )}
 
+              <defs>
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="var(--accent)" stopOpacity="0.28" />
+                  <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {!band &&
+                series.length === 1 &&
+                runs(series[0].values).map(
+                  (run) =>
+                    run.length > 1 && (
+                      <path
+                        key={`area-${run[0]}`}
+                        d={`${run.map((i, k) => `${k ? "L" : "M"}${x(legs[i])},${y(series[0].values[i]!)}`).join("")}L${x(legs[run[run.length - 1]])},${M.top + plotH}L${x(legs[run[0]])},${M.top + plotH}Z`}
+                        fill={`url(#${gradientId})`}
+                      />
+                    ),
+                )}
+
               {series.map((s) =>
                 runs(s.values).map((run) => (
                   <path
@@ -276,7 +296,7 @@ export default function ProfileChart({
             {hovered && (
               <div
                 role="status"
-                className="pointer-events-none absolute z-10 min-w-40 rounded border border-border bg-surface px-3 py-2 text-xs shadow-lg"
+                className="pointer-events-none absolute z-10 min-w-40 rounded-lg border border-border-strong bg-surface-high px-3 py-2 text-xs shadow-xl"
                 style={{
                   top: 8,
                   left: x(hovered) > width / 2 ? undefined : x(hovered) + 12,

@@ -1,4 +1,6 @@
-/** Palette di stato — SKILLS.md §2, fissa e non tematizzabile. I 5 livelli di comfort
+/** Palette di stato — SKILLS.md §2, fissa e non tematizzabile. Il sito è solo scuro: sono i
+ * quattro passi dark della skill dataviz, tutti ≥ 3:1 sulle superfici (verificato con il
+ * calcolo WCAG: 3,95–10,4 su #0e1b27; testo 6,7–16,4). I 5 livelli di comfort
  * (ARCHITECTURE.md §6) si mappano sui 4 colori di stato: i primi due livelli condividono
  * "good" perché entrambi significano "si parte senza pensarci".
  *
@@ -10,10 +12,10 @@
 export type ComfortStatus = "good" | "warning" | "serious" | "critical";
 
 const STATUS_HEX: Record<ComfortStatus, string> = {
-  good: "#0ca30c",
-  warning: "#fab219",
-  serious: "#ec835a",
-  critical: "#d03b3b",
+  good: "#0aac23",
+  warning: "#fbb315",
+  serious: "#f18a59",
+  critical: "#dc3c3d",
 };
 
 const LEVEL_TO_STATUS: Record<number, ComfortStatus> = {
