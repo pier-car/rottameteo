@@ -187,6 +187,14 @@ export default function RouteMap({ checkpoints, legs }: RouteMapProps) {
         el.style.boxShadow = "0 0 0 1px rgba(233,240,243,0.55)";
         el.style.background = legColor(legsRef.current?.[i]);
         el.setAttribute("aria-label", cp.name);
+        if (i === 0 || i === ordered.length - 1) {
+          el.style.position = "relative";
+          const label = document.createElement("span");
+          label.textContent = cp.name.replace(/^Rada /, "");
+          label.style.cssText =
+            "position:absolute;left:20px;top:-3px;white-space:nowrap;font:600 12px sans-serif;color:#e9f0f3;text-shadow:0 0 4px #08121a,0 0 4px #08121a;pointer-events:none";
+          el.appendChild(label);
+        }
         const popup = new Popup({ offset: 12 });
         const marker = new Marker({ element: el })
           .setLngLat([cp.lon, cp.lat])

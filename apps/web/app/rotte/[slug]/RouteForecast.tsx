@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import DepartureWindows from "@/components/charts/DepartureWindows";
 import ProfileChart from "@/components/charts/ProfileChart";
@@ -82,19 +82,69 @@ export default function RouteForecast({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const request = useRef(0);
+  const cache = useRef(
+    new Map<string, Traversata>(initialTraversata ? [[initialDepartureIso, initialTraversata]] : []),
+  );
+  // La pagina è generata fino a pochi minuti prima: le corse già partite non vanno mostrate.
+  // Nel browser l'ora reale (al minuto), sul server null: nessuna differenza in idratazione.
+  const nowMs = useSyncExternalStore(
+    () => () => {},
+    () => Math.floor(Date.now() / 60000) * 60000,
+    () => null,
+  );
+  const upcoming = useMemo(
+    () => (nowMs == null ? sailings : sailings.filter((x) => new Date(x.departure).getTime() >= nowMs)),
+    [sailings, nowMs],
+  );
 
   async function select(iso: string) {
     setDepartureIso(iso);
     setInputValue(toRomeInputValue(iso));
     const id = ++request.current;
+    const cached = cache.current.get(iso);
+    if (cached) {
+      setTraversata(cached);
+      setLoading(false);
+      setFailed(false);
+      return;
+    }
     setLoading(true);
     setFailed(false);
     const result = await fetchTraversataClient(slug, iso);
+    if (result) cache.current.set(iso, result);
     if (id !== request.current) return; // una scelta più recente ha preso il posto di questa
     setLoading(false);
     if (result) setTraversata(result);
     else setFailed(true);
   }
+
+  useEffect(() => {
+    const now = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = sailings.filter((x) => new Date(x.departure).getTime() >= now);
+    // Se il default generato è ormai nel passato, passa alla prossima corsa (o al prossimo slot).
+    if (new Date(initialDepartureIso).getTime() < now) {
+      const target =
+        next[0]?.departure ?? slots.find((x) => new Date(x.departure).getTime() >= now)?.departure;
+      if (target) timer = setTimeout(() => void select(target), 0);
+    }
+    // Precarica le prossime corse: il click successivo è istantaneo.
+    let cancelled = false;
+    (async () => {
+      for (const x of next.slice(0, 4)) {
+        if (cancelled) return;
+        if (cache.current.has(x.departure)) continue;
+        const r = await fetchTraversataClient(slug, x.departure);
+        if (r) cache.current.set(x.departure, r);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // Solo al montaggio: è il confronto con l'ora reale del visitatore.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function onInput(value: string) {
     setInputValue(value);
@@ -121,6 +171,11 @@ export default function RouteForecast({
             : undefined
         }
       >
+        {loading && (
+          <p role="status" className="absolute right-5 top-4 text-xs text-ink-muted">
+            Calcolo in corso…
+          </p>
+        )}
         {worst && complete ? (
           <>
             <p className="tabular text-xs uppercase tracking-[0.14em] text-ink-muted">
@@ -211,7 +266,14 @@ export default function RouteForecast({
         </div>
       </section>
 
-      {sailings.length > 0 && (
+      <section
+        aria-label="Mappa della rotta"
+        className="panel rise rise-2 mt-6 aspect-[4/3] overflow-hidden sm:aspect-video"
+      >
+        <RouteMapLoader checkpoints={checkpoints} legs={legs} />
+      </section>
+
+      {upcoming.length > 0 && (
         <section className="mt-12" aria-labelledby="corse">
           <h2 id="corse" className="text-2xl font-semibold tracking-tight">
             Corse in programma
@@ -221,7 +283,7 @@ export default function RouteForecast({
             vedere il dettaglio.
           </p>
           <ul className="mt-4 grid gap-2">
-            {sailings.map((s) => {
+            {upcoming.map((s) => {
               const selected = s.departure === departureIso;
               return (
                 <li key={`${s.company}-${s.ship}-${s.departure}`}>
@@ -272,7 +334,7 @@ export default function RouteForecast({
 
       <section className="mt-12" aria-labelledby="quando">
         <h2 id="quando" className="text-2xl font-semibold tracking-tight">
-          {sailings.length > 0 ? "Altri orari di partenza" : "Quando conviene partire"}
+          {upcoming.length > 0 ? "Altri orari di partenza" : "Quando conviene partire"}
         </h2>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           Una barra ogni tre ore. L&apos;altezza è l&apos;onda equivalente nel tratto peggiore della
@@ -284,13 +346,6 @@ export default function RouteForecast({
             <ComfortLegend />
           </div>
         </div>
-      </section>
-
-      <section
-        aria-label="Mappa della rotta"
-        className="panel mt-12 aspect-[4/3] overflow-hidden sm:aspect-video"
-      >
-        <RouteMapLoader checkpoints={checkpoints} legs={legs} />
       </section>
 
       <section className="mt-12" aria-labelledby="lungo">

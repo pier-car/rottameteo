@@ -18,7 +18,7 @@ import RouteForecast from "./RouteForecast";
 
 // seo-rotte SKILL.md §1: statica, con revalidate allineato al refresh (ARCHITECTURE.md §8.2) —
 // un'ora, non le 6 ore del job, per non scadere proprio mentre il job scrive.
-export const revalidate = 3600;
+export const revalidate = 300;
 
 export async function generateStaticParams() {
   const routes = dataOrNull(await fetchRoutes()) ?? [];

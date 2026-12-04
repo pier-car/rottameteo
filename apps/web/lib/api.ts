@@ -144,7 +144,7 @@ const TIMEOUT_MS = 25_000;
 export async function apiGet<T>(path: string, revalidateSeconds: number): Promise<ApiResult<T>> {
   try {
     const res = await fetch(`${API_BASE_URL}${path}`, {
-      next: { revalidate: revalidateSeconds },
+      next: { revalidate: Math.min(revalidateSeconds, 300) },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (res.status === 404) return { status: "notfound" };
