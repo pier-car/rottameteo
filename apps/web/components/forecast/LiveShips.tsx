@@ -35,7 +35,7 @@ export function useShips(slug: string): ShipsResponse | null {
 }
 
 /** "Open Waters AIS (https://…). AISHub (https://…)" → nomi con link, senza doppioni. */
-function credits(lines: string[]): { name: string; url: string | null }[] {
+export function credits(lines: string[]): { name: string; url: string | null }[] {
   const seen = new Map<string, string | null>();
   for (const line of lines) {
     for (const part of line.split(/\.\s+/)) {

@@ -65,6 +65,7 @@ const organizationJsonLd = {
 
 const NAV = [
   { href: "/rotte", label: "Rotte", mobile: true },
+  { href: "/mare", label: "Mare qui", mobile: true },
   { href: "/glossario", label: "Glossario", mobile: true },
   { href: "/fonti-dati", label: "Fonti", mobile: false },
   { href: "/chi-siamo", label: "Chi siamo", mobile: false },
@@ -108,7 +109,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`text-ink-muted transition-colors hover:text-ink ${item.mobile ? "" : "hidden sm:inline"}`}
+                  className={`whitespace-nowrap text-ink-muted transition-colors hover:text-ink ${item.mobile ? "" : "hidden sm:inline"}`}
                 >
                   {item.label}
                 </Link>

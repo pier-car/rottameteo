@@ -175,9 +175,7 @@ def validate_checkpoint(
     """
     elevation_ok = weather.elevation == 0.0
     all_null_series = [
-        key
-        for key, values in weather.hourly.items()
-        if values and all(v is None for v in values)
+        key for key, values in weather.hourly.items() if values and all(v is None for v in values)
     ]
     no_all_null_ok = not all_null_series
     snap_ok = weather.snap_km < max_snap_km

@@ -126,4 +126,3 @@ def test_cors_allows_apex_and_www_but_not_localhost_in_production():
         "https://www.bollettinodirotta.it",
     ]
     assert _allowed_origins("http://localhost:3000") == ["http://localhost:3000"]
-

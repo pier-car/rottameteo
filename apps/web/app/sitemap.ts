@@ -15,6 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "hourly" as const,
       priority: 0.9,
     })),
+    { url: `${SITE_URL}/mare`, changeFrequency: "daily" as const, priority: 0.7 },
     { url: `${SITE_URL}/glossario`, changeFrequency: "monthly" as const, priority: 0.6 },
     { url: `${SITE_URL}/fonti-dati`, changeFrequency: "monthly" as const, priority: 0.5 },
     { url: `${SITE_URL}/chi-siamo`, changeFrequency: "yearly" as const, priority: 0.3 },

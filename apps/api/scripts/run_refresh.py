@@ -1,4 +1,4 @@
-"""Esegue il job di refresh (ARCHITECTURE.md §4). Gira da GitHub Actions (.github/workflows/refresh.yml).
+"""Esegue il job di refresh (ARCHITECTURE.md §4). Gira da GitHub Actions (refresh.yml).
 
 Uso: python scripts/run_refresh.py
 Richiede DATABASE_URL con lo schema applicato (scripts/migrate.py) e, per la
