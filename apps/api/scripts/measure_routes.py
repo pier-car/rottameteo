@@ -82,8 +82,8 @@ def ships_near(lat: float, lon: float) -> dict[int, str]:
         "/v1/vessels",
         bbox=f"{lat - r:.4f},{lon - r:.4f},{lat + r:.4f},{lon + r:.4f}",
         type="60-69",
-        max_age=f"{DAYS}d",
-        max_age_moving=f"{DAYS}d",
+        max_age=f"{DAYS * 24}h",
+        max_age_moving=f"{DAYS * 24}h",
     )
     out = {}
     for f in data["features"]:
