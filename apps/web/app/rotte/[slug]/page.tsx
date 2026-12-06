@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import RouteView from "@/components/forecast/RouteView";
+import Recommended from "@/components/Recommended";
 import type { RouteForecast } from "@/lib/forecast/types";
 import { fmtDuration } from "@/lib/format";
 import { mapGeometry } from "@/lib/map/geometry";
@@ -147,6 +148,8 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
         updatedAt={updated_at}
         horizonEnd={horizon_end}
       />
+
+      <Recommended />
 
       <section className="mt-14 max-w-prose" aria-labelledby="leggere">
         <h2 id="leggere" className="text-xl font-semibold tracking-tight">

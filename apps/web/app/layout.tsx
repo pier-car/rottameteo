@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, IBM_Plex_Mono, Public_Sans } from "next/font/googl
 import Link from "next/link";
 
 import AuthNavLink from "@/components/AuthNavLink";
+import { SAIL_AND_CLEAN_URL } from "@/components/Recommended";
 import { ORGANIZATION_ID, SITE_URL, WEBSITE_ID } from "@/lib/site";
 
 import "./globals.css";
@@ -131,6 +132,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/accedi" className="hover:text-ink">
                 Account
               </Link>
+              <a href={SAIL_AND_CLEAN_URL} target="_blank" rel="noopener" className="hover:text-ink">
+                Consigliato: Sail&amp;Clean
+              </a>
             </nav>
             <p>
               Previsioni elaborate da dati{" "}
