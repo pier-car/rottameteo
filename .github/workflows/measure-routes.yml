@@ -4,6 +4,9 @@ name: Misura rotte (AIS)
 # durata e partenze osservate. Non scrive nulla nel database.
 
 on:
+  push:
+    branches: [ccr-3c26b4df-3ect0t]
+    paths: [.github/workflows/measure-routes.yml, apps/api/scripts/measure_routes.py]
   workflow_dispatch:
     inputs:
       corridors:
