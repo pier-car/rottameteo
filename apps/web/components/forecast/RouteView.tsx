@@ -3,13 +3,17 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import ProfileChart from "@/components/charts/ProfileChart";
-import SeaMap, { type MapGeometry } from "@/components/SeaMap";
+import SeaMap, { type MapGeometry, type MapVessel } from "@/components/SeaMap";
 import { comfortColor } from "@/lib/comfort";
 import type { Crossing, Leg, RouteInfo, Sailing } from "@/lib/forecast/types";
 import { compass, fmt0, fmt1, fmtDayTime, fmtTime, romeInputToIso, toRomeInputValue } from "@/lib/format";
+import { mercator } from "@/lib/map/mercator";
+import { STALE_MIN } from "@/lib/ships/match";
+import type { ShipsResponse } from "@/lib/ships/types";
 import { CONFIDENCE_COPY, TIPS, dayLabel, fmtKn, maxOf, meanOf, positionAt, worstLeg, worstSentence } from "@/lib/verdict";
 
 import { ConfidenceBars, DirArrow, LevelChip } from "./Bits";
+import LiveShips, { useShips } from "./LiveShips";
 
 interface RouteViewProps {
   route: Omit<RouteInfo, "checkpoints">;
@@ -34,6 +38,8 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
   const [customValue, setCustomValue] = useState("");
   const [customState, setCustomState] = useState<"idle" | "loading" | "error">("idle");
   const request = useRef(0);
+  const shipsData = useShips(route.slug);
+  const vessels = useMemo(() => mapVessels(geometry, shipsData), [geometry, shipsData]);
 
   // Le corse già arrivate spariscono; quella in navigazione resta, ed è la prima.
   const visible = useMemo(
@@ -83,7 +89,8 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
   const arrMs = new Date(crossing.arrival).getTime();
   const live = nowMs != null && nowMs >= depMs && nowMs <= arrMs;
   const nowPos = live ? positionAt(crossing, nowMs) : null;
-  const ship = shipPosition(geometry, legs, selectedLeg, nowPos);
+  // Con una nave vera sulla carta, la stima dall'orario non serve.
+  const ship = shipPosition(geometry, legs, selectedLeg, vessels.length ? null : nowPos);
   const worst = worstLeg(crossing);
   const level = worst?.comfort_level ?? null;
 
@@ -120,6 +127,8 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
           })}
         </ul>
       </section>
+
+      <LiveShips data={shipsData} origin={route.origin} destination={route.destination} />
 
       <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
           {/* Verdetto */}
@@ -199,13 +208,16 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
                 selected={selectedLeg}
                 onSelect={(i) => setSelectedLeg(selectedLeg === i ? null : i)}
                 ship={ship}
+                vessels={vessels}
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5 text-xs text-ink-muted">
               <span>
                 {selectedLeg != null
                   ? `${legs[selectedLeg].name}: passaggio alle ${fmtTime(legs[selectedLeg].eta)}`
-                  : live
+                  : vessels.length
+                    ? "▲ posizione reale della nave (AIS)"
+                    : live
                     ? "▲ posizione stimata dall'orario di partenza"
                     : "Tocca un punto per l'orario di passaggio"}
               </span>
@@ -226,7 +238,7 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
             <ol className="mt-3">
               {legs.map((leg, i) => {
                 const isWorst = i === crossing.worst_index && (level ?? 0) >= 2;
-                const isNow = nowPos?.index === i;
+                const isNow = !vessels.length && nowPos?.index === i;
                 return (
                   <li key={leg.name}>
                     <button
@@ -364,4 +376,28 @@ function shipPosition(
     };
   }
   return null;
+}
+
+/** Navi in navigazione → coordinate della carta, con la scia e l'eventuale ultima posizione
+ * ricevuta quando quella mostrata è stimata. */
+function mapVessels(geometry: MapGeometry, data: ShipsResponse | null): MapVessel[] {
+  if (!data) return [];
+  const p = (lon: number, lat: number) => mercator(geometry.projection, lon, lat);
+  return data.ships
+    .filter((s) => s.status === "underway")
+    .map((s) => {
+      const [x, y] = p(s.est_lon, s.est_lat);
+      const stale = s.age_min >= STALE_MIN;
+      const trail = s.track.map(([lon, lat]) => p(lon, lat));
+      if (!stale) trail.push([x, y]);
+      return {
+        key: String(s.mmsi),
+        label: s.name ?? "Nave",
+        x,
+        y,
+        heading: s.heading ?? s.cog ?? 0,
+        trail,
+        lastFix: stale ? p(s.lon, s.lat) : null,
+      };
+    });
 }

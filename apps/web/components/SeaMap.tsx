@@ -3,10 +3,13 @@
 import { comfortColor } from "@/lib/comfort";
 import type { Leg } from "@/lib/forecast/types";
 import { fmtTime } from "@/lib/format";
+import type { MercatorParams } from "@/lib/map/mercator";
 
 export interface MapGeometry {
   width: number;
   height: number;
+  /** Per proiettare nel browser le posizioni delle navi. */
+  projection: MercatorParams;
   land: string;
   /** Punti della rotta già proiettati, nell'ordine in cui la nave li attraversa. */
   points: [number, number][];
@@ -23,6 +26,19 @@ interface SeaMapProps {
   onSelect?: (index: number) => void;
   /** Posizione della nave: un punto della rotta o una stima fra due punti. */
   ship: { x: number; y: number; heading: number; live: boolean } | null;
+  /** Navi vere, dalla posizione AIS, con la scia percorsa. */
+  vessels?: MapVessel[];
+}
+
+export interface MapVessel {
+  key: string;
+  label: string;
+  x: number;
+  y: number;
+  heading: number;
+  trail: [number, number][];
+  /** Ultima posizione ricevuta, se diversa da quella stimata (segnale vecchio). */
+  lastFix: [number, number] | null;
 }
 
 const UNKNOWN = "#4a6175";
@@ -30,7 +46,7 @@ const UNKNOWN = "#4a6175";
 /** Carta della traversata disegnata in SVG: costa vera (Natural Earth), rotta colorata
  * tratto per tratto, direzione delle onde a ogni punto, nave. Nessuna tile esterna:
  * si vede sempre, anche con rete scarsa a bordo. */
-export default function SeaMap({ geometry, legs, origin, destination, selected, onSelect, ship }: SeaMapProps) {
+export default function SeaMap({ geometry, legs, origin, destination, selected, onSelect, ship, vessels = [] }: SeaMapProps) {
   const { width, height, land, points, labels, grid } = geometry;
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
@@ -155,6 +171,54 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
 
       <PortLabel x={points[0][0]} y={points[0][1]} name={origin} />
       <PortLabel x={points[last][0]} y={points[last][1]} name={destination} />
+
+      {vessels.map((v) => (
+        <g key={v.key}>
+          {v.trail.length > 1 && (
+            <polyline
+              points={v.trail.map((p) => p.join(",")).join(" ")}
+              fill="none"
+              stroke="#e9f0f3"
+              strokeOpacity={0.85}
+              strokeWidth={1.6}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          )}
+          {v.lastFix && (
+            <line
+              x1={v.lastFix[0]}
+              y1={v.lastFix[1]}
+              x2={v.x}
+              y2={v.y}
+              stroke="#e9f0f3"
+              strokeOpacity={0.7}
+              strokeWidth={1.4}
+              strokeDasharray="2 3"
+            />
+          )}
+          <g transform={`translate(${v.x} ${v.y})`}>
+            <circle r={8} fill="#6cc1d6" className="ping" opacity={0.6} />
+            <g transform={`rotate(${v.heading})`}>
+              <path d="M0 -12 L6.5 6.5 L0 3.2 L-6.5 6.5 Z" fill="#6cc1d6" stroke="#08121a" strokeWidth={1.4} strokeLinejoin="round" />
+            </g>
+          </g>
+          <text
+            x={v.x - 12}
+            y={v.y + 4}
+            textAnchor="end"
+            fill="#e9f0f3"
+            fontSize={10.5}
+            fontWeight={600}
+            paintOrder="stroke"
+            stroke="#08121a"
+            strokeWidth={3.5}
+            strokeLinejoin="round"
+          >
+            {v.label}
+          </text>
+        </g>
+      ))}
 
       {ship && (
         <g transform={`translate(${ship.x} ${ship.y})`}>

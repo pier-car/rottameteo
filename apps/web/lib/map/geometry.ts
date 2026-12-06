@@ -19,6 +19,7 @@ export function mapGeometry(checkpoints: Checkpoint[]): MapGeometry {
   }
   return {
     width: BASEMAP.width,
+    projection: { scale: BASEMAP.scale, translate: BASEMAP.translate },
     height: BASEMAP.height,
     land: BASEMAP.land,
     points: checkpoints.map((c) => project(c.lon, c.lat)),

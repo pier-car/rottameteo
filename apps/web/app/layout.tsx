@@ -153,7 +153,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               >
                 Open-Meteo
               </a>{" "}
-              (licenza CC BY 4.0). Dettagli in{" "}
+              (licenza CC BY 4.0). Posizione delle navi:{" "}
+              <a href="https://openwaters.io/ais/" className="underline underline-offset-2" rel="noopener">
+                Open Waters AIS
+              </a>
+              . Dettagli in{" "}
               <Link href="/fonti-dati" className="underline underline-offset-2">
                 fonti e accuratezza
               </Link>
