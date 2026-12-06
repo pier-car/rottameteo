@@ -1,0 +1,11 @@
+name: Probe AIS (temporaneo)
+on:
+  push:
+    branches: [ccr-3c26b4df-3ect0t]
+    paths: [scripts/probe_ais.py, .github/workflows/probe-ais.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probe_ais.py
