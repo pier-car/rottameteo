@@ -53,10 +53,19 @@ login), non dall'API su Render: niente attese quando il servizio gratuito è spe
   dall'orario durante la traversata), "ora per ora", orario personalizzato, grafici.
 - `/rotte`, `/glossario`, `/fonti-dati`, `/chi-siamo`, account (Better Auth + API Render).
 
+## Prove
+
+`npm test` lancia le prove di `lib/ships` (su tracce AIS vere salvate) e `lib/mare`.
+
 ## Limiti noti
 
 - La posizione delle navi viene da ricevitori AIS a terra: in mare aperto il segnale può mancare
   per qualche decina di minuti, e allora la posizione è stimata. Senza navi in rotta, la carta
   mostra la posizione stimata dall'orario.
+- La copertura AIS dipende da ricevitori di volontari: buona su Porto Torres–Genova, assente
+  per esempio davanti a Olbia. Per questo le altre rotte non sono pubblicate: durata, percorso e
+  orari vanno prima misurati con `apps/api/scripts/measure_routes.py`.
+- "Mare qui" (`/mare`) legge Open-Meteo direttamente dal server (cache 30 minuti, coordinate
+  arrotondate a 0,05°). Il piano gratuito è non commerciale e ha limiti di richieste.
 - Gli orari di linea sono quelli abituali indicati a mano: da confrontare con le tabelle
   ufficiali delle compagnie.

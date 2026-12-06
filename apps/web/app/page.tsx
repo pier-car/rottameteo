@@ -93,7 +93,27 @@ export default async function Home() {
         )}
       </section>
 
-      <section className="mt-20" aria-labelledby="come">
+      <section className="mt-16" aria-labelledby="barca">
+        <div className="panel flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 id="barca" className="text-xl font-semibold tracking-tight">
+              Vai in barca? Com&apos;è il mare dove sei.
+            </h2>
+            <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-ink-muted">
+              Onda e vento nelle prossime 48 ore nel punto in cui ti trovi o in un porto a scelta, con la finestra più
+              tranquilla per uscire.
+            </p>
+          </div>
+          <Link
+            href="/mare"
+            className="shrink-0 rounded-lg bg-accent px-5 py-3 text-center text-sm font-semibold text-accent-ink hover:opacity-90"
+          >
+            Apri Mare qui
+          </Link>
+        </div>
+      </section>
+
+      <section className="mt-16" aria-labelledby="come">
         <h2 id="come" className="text-2xl font-semibold tracking-tight">
           Come funziona
         </h2>

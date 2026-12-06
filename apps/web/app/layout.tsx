@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, IBM_Plex_Mono, Public_Sans } from "next/font/googl
 import Link from "next/link";
 
 import AuthNavLink from "@/components/AuthNavLink";
+import ServiceWorker from "@/components/ServiceWorker";
 import { SAIL_AND_CLEAN_URL } from "@/components/Recommended";
 import { ORGANIZATION_ID, SITE_URL, WEBSITE_ID } from "@/lib/site";
 
@@ -64,6 +65,7 @@ const organizationJsonLd = {
 
 const NAV = [
   { href: "/rotte", label: "Rotte", mobile: true },
+  { href: "/mare", label: "Mare qui", mobile: true },
   { href: "/glossario", label: "Glossario", mobile: true },
   { href: "/fonti-dati", label: "Fonti", mobile: false },
   { href: "/chi-siamo", label: "Chi siamo", mobile: false },
@@ -107,7 +109,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`text-ink-muted transition-colors hover:text-ink ${item.mobile ? "" : "hidden sm:inline"}`}
+                  className={`whitespace-nowrap text-ink-muted transition-colors hover:text-ink ${item.mobile ? "" : "hidden sm:inline"}`}
                 >
                   {item.label}
                 </Link>
@@ -121,6 +123,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div id="contenuto" className="flex flex-1 flex-col">
           {children}
         </div>
+        <ServiceWorker />
         <footer className="mt-16 border-t border-border/70">
           <div className="mx-auto w-full max-w-6xl space-y-3 px-5 py-8 text-xs leading-relaxed text-ink-muted">
             <nav aria-label="Altre pagine" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">

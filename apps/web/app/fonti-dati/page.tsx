@@ -53,6 +53,25 @@ export default function FontiDatiPage() {
           qualche decina di minuti: in quel caso la posizione mostrata è una stima, ed è indicato da
           quanto manca il segnale.
         </p>
+        <p>
+          I ricevitori sono in gran parte di volontari, quindi la copertura non è uniforme: è buona
+          nei porti e lungo la rotta Porto Torres–Genova, scarsa o assente in altre zone (per esempio
+          davanti a Olbia). È il motivo per cui per ora il sito pubblica solo le rotte che si possono
+          misurare e controllare con dati veri.
+        </p>
+      </section>
+
+      <section>
+        <h2>Mare qui</h2>
+        <p>
+          La pagina <a href="/mare">Mare qui</a> mostra onda e vento nelle prossime 48 ore in un punto
+          a scelta. Le onde vengono dal modello marino di{" "}
+          <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>, il vento dal suo modello
+          atmosferico (licenza CC BY 4.0). Sono celle di qualche chilometro: vicino a riva e dentro i
+          porti il mare reale può essere diverso. Le soglie per decidere se uscire sono indicative.
+          Se cerchi la tua barca dall&apos;MMSI, il sito legge solo l&apos;ultima posizione AIS di quella
+          barca e non la salva.
+        </p>
       </section>
 
       <section>

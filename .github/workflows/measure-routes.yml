@@ -1,0 +1,25 @@
+name: Misura rotte (AIS)
+
+# Misura le traversate vere degli ultimi giorni dalle tracce AIS e stampa percorso medio,
+# durata e partenze osservate. Non scrive nulla nel database.
+
+on:
+  workflow_dispatch:
+    inputs:
+      corridors:
+        description: "Corridoi, separati da spazio (vuoto = tutti)"
+        required: false
+        default: ""
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Misura
+        env:
+          CORRIDORS: ${{ inputs.corridors }}
+        run: python apps/api/scripts/measure_routes.py $CORRIDORS

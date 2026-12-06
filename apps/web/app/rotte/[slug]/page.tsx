@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import RouteView from "@/components/forecast/RouteView";
 import Recommended from "@/components/Recommended";
 import type { RouteForecast } from "@/lib/forecast/types";
+import { habitualDepartures } from "@/lib/forecast/schedule";
 import { fmtDuration } from "@/lib/format";
 import { mapGeometry } from "@/lib/map/geometry";
 import { getRouteForecast, getRouteInfo, PUBLIC_ROUTES } from "@/lib/server/forecast";
@@ -183,7 +184,72 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
         </div>
       </section>
 
+      <Faq route={route} />
+
       <Recommended />
     </main>
+  );
+}
+
+const ORE = (min: number) => {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m === 0 ? `${h} ore` : `${h} ore e ${m} minuti`;
+};
+
+/** Le domande che chi cerca questa traversata si fa davvero, con risposte dai dati della
+ * rotta. Testo normale, senza dati strutturati: i risultati FAQ di Google sono stati ritirati. */
+function Faq({ route }: { route: RouteForecast["route"] }) {
+  const departures = habitualDepartures(route.slug);
+  const where = `${route.origin} → ${route.destination}`;
+  return (
+    <section className="mt-14 max-w-prose" aria-labelledby="domande">
+      <h2 id="domande" className="text-xl font-semibold tracking-tight">
+        Domande frequenti sulla traversata {where}
+      </h2>
+      <dl className="mt-4 space-y-5 text-[15px] leading-relaxed">
+        <div>
+          <dt className="font-medium">Quanto dura il traghetto {where}?</dt>
+          <dd className="mt-1 text-ink-muted">
+            La rotta è lunga circa {Math.round(route.distance_nm)} miglia nautiche e la traversata dura di norma{" "}
+            {ORE(route.duration_min)}, dall&apos;ormeggio di partenza a quello di arrivo.
+          </dd>
+        </div>
+        {departures.length > 0 && (
+          <div>
+            <dt className="font-medium">A che ora parte il traghetto {where}?</dt>
+            <dd className="mt-1 text-ink-muted">
+              {departures.length === 1 ? "L'orario abituale è" : "Gli orari abituali sono"}{" "}
+              {departures
+                .map((d) => `alle ${d.time}, con arrivo previsto verso le ${d.arrival} (${d.companies.join(" / ")})`)
+                .join("; ")}
+              . Sono orari abituali: controlla sempre la tabella della compagnia per la tua data.
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt className="font-medium">Come sarà il mare stanotte?</dt>
+          <dd className="mt-1 text-ink-muted">
+            In cima a questa pagina c&apos;è il livello di comfort per ogni partenza dei prossimi giorni, con onda e vento
+            lungo la rotta, ora per ora. Si aggiorna quattro volte al giorno.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium">Il traghetto parte anche con il mare mosso?</dt>
+          <dd className="mt-1 text-ink-muted">
+            Lo decidono la compagnia e il comandante, non questo sito. Con una previsione &quot;Da evitare&quot; o
+            &quot;Sconsigliata&quot; conviene controllare gli avvisi della compagnia prima di partire.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium">Posso vedere dov&apos;è la nave?</dt>
+          <dd className="mt-1 text-ink-muted">
+            Quando la nave è in mare, la pagina mostra la sua posizione dai segnali AIS, l&apos;arrivo stimato e il
+            ritardo rispetto all&apos;orario. Dal telefono puoi anche installare il sito sulla schermata Home: se a bordo
+            manca il segnale, si riapre con l&apos;ultima previsione scaricata.
+          </dd>
+        </div>
+      </dl>
+    </section>
   );
 }

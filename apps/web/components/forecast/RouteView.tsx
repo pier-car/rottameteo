@@ -10,10 +10,11 @@ import { compass, fmt0, fmt1, fmtDayTime, fmtTime, romeInputToIso, toRomeInputVa
 import { mercator } from "@/lib/map/mercator";
 import { STALE_MIN } from "@/lib/ships/match";
 import type { ShipsResponse } from "@/lib/ships/types";
-import { CONFIDENCE_COPY, TIPS, dayLabel, fmtKn, maxOf, meanOf, positionAt, worstLeg, worstSentence } from "@/lib/verdict";
+import { CONFIDENCE_COPY, TIPS, dayLabel, fmtKn, maxOf, meanOf, positionAt, weekSummary, worstLeg, worstSentence } from "@/lib/verdict";
 
 import { ConfidenceBars, DirArrow, LevelChip } from "./Bits";
 import LiveShips, { useShips } from "./LiveShips";
+import ShareButton from "./ShareButton";
 
 interface RouteViewProps {
   route: Omit<RouteInfo, "checkpoints">;
@@ -48,6 +49,7 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
   );
   const sailing = visible.find((s) => s.crossing.departure === chosen) ?? visible[0] ?? null;
   const crossing = custom ?? sailing?.crossing ?? null;
+  const summary = useMemo(() => weekSummary(visible), [visible]);
 
   function choose(iso: string) {
     request.current++;
@@ -128,6 +130,27 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
         </ul>
       </section>
 
+      {summary && !custom && (
+        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-muted">
+          <span className="text-ink">
+            Partenza migliore dei prossimi giorni: {dayLabel(summary.best.crossing.departure, nowMs)}{" "}
+            {fmtTime(summary.best.crossing.departure)}
+          </span>
+          {" "}({worstLeg(summary.best.crossing)?.comfort_label?.toLowerCase()}, onda fino a{" "}
+          {fmt1(maxOf(summary.best.crossing.legs, (l) => l.wave_height))} m).
+          {summary.rough.length > 0 && (
+            <>
+              {" "}Da evitare:{" "}
+              {summary.rough
+                .slice(0, 3)
+                .map((s) => `${dayLabel(s.crossing.departure, nowMs)} ${fmtTime(s.crossing.departure)}`)
+                .join(", ")}
+              {summary.rough.length > 3 && ` e altre ${summary.rough.length - 3}`}.
+            </>
+          )}
+        </p>
+      )}
+
       <LiveShips data={shipsData} origin={route.origin} destination={route.destination} />
 
       <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
@@ -161,6 +184,13 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
                   <span style={{ color: comfortColor(level ?? 1) }}>{worst.comfort_label}</span>
                 </h2>
                 <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-ink">{worstSentence(crossing)}</p>
+                <div className="mt-4">
+                  <ShareButton
+                    title={`Meteo traghetto ${route.name}`}
+                    text={`${route.name}, ${dayLabel(crossing.departure, nowMs)} ${fmtTime(crossing.departure)}: ${worst.comfort_label}. Onda fino a ${fmt1(maxOf(legs, (l) => l.wave_height))} m, vento fino a ${fmtKn(maxOf(legs, (l) => l.wind_kn))} nodi.`}
+                    path={`/rotte/${route.slug}`}
+                  />
+                </div>
                 {level != null && <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">{TIPS[level]}</p>}
 
                 <dl className="mt-6 grid grid-cols-3 gap-3 border-t border-border pt-5">
