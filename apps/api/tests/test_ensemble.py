@@ -1,6 +1,11 @@
 import pytest
 
-from app.ensemble import classify_confidence, weighted_combine
+from app.ensemble import (
+    classify_confidence,
+    weighted_combine,
+    weighted_direction,
+    weighted_scalar,
+)
 
 DEFAULT_WEIGHTS = {"cmems_medwav": 0.50, "om_ecmwf_wam": 0.30, "om_mfwam": 0.20}
 
@@ -45,11 +50,9 @@ def test_weighted_combine_no_usable_values_returns_none():
 
 
 def test_confidence_high_agreement_many_sources_short_horizon():
-    confidence, reason = classify_confidence(
-        mean=1.0, sd=0.05, source_count=3, horizon_hours=24
-    )
+    confidence, reason = classify_confidence(mean=1.0, sd=0.05, source_count=3, horizon_hours=24)
     assert confidence == "alta"
-    assert "accordo" in reason
+    assert "modelli" in reason
 
 
 def test_confidence_single_source_never_alta():
@@ -63,9 +66,7 @@ def test_confidence_degrades_with_disagreement():
 
 
 def test_confidence_degrades_beyond_168h_regardless_of_agreement():
-    confidence, reason = classify_confidence(
-        mean=1.0, sd=0.01, source_count=3, horizon_hours=200
-    )
+    confidence, reason = classify_confidence(mean=1.0, sd=0.01, source_count=3, horizon_hours=200)
     assert confidence == "bassa"
     assert "orizzonte" in reason
 
@@ -83,3 +84,24 @@ def test_confidence_downgraded_by_poor_historical_skill():
     assert baseline == "alta"
     assert degraded == "media"
     assert "storico" in reason
+
+
+def test_calm_sea_small_absolute_spread_is_not_low_confidence():
+    """0,2 m contro 0,3 m è il 40% relativo, ma per chi viaggia è lo stesso mare."""
+    confidence, _ = classify_confidence(mean=0.25, sd=0.05, source_count=4, horizon_hours=12)
+    assert confidence == "alta"
+
+
+def test_rough_sea_large_spread_is_low_confidence():
+    confidence, _ = classify_confidence(mean=2.5, sd=0.9, source_count=4, horizon_hours=12)
+    assert confidence == "bassa"
+
+
+def test_weighted_direction_wraps_around_north():
+    d = weighted_direction({"a": 350.0, "b": 10.0}, {"a": 1, "b": 1})
+    assert min(d, 360 - d) == pytest.approx(0, abs=1e-6)
+
+
+def test_weighted_scalar_skips_sources_without_the_variable():
+    assert weighted_scalar({"a": None, "b": 16.0}, {"a": 0.5, "b": 0.3}) == 16.0
+    assert weighted_scalar({"a": None}, {"a": 0.5}) is None

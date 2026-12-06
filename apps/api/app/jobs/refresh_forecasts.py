@@ -13,7 +13,7 @@ ensemble, validazione Livello 1/2) sono testati separatamente in isolamento.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from fastapi.concurrency import run_in_threadpool
@@ -23,7 +23,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.comfort import douglas_grade
 from app.config import get_settings
 from app.db import session_scope
-from app.ensemble import classify_confidence, weighted_combine
+from app.ensemble import (
+    classify_confidence,
+    weighted_combine,
+    weighted_direction,
+    weighted_scalar,
+)
 from app.jobs.healthchecks import ping_failure, ping_success
 from app.sources import cmems
 from app.sources.open_meteo import OpenMeteoRequestPoint, fetch_marine, fetch_wind
@@ -78,6 +83,9 @@ DWD_EWAM_HORIZON_HOURS = 92
 
 
 async def _load_corridors(session: AsyncSession) -> list[dict]:
+    """Solo i corridoi delle rotte pubblicate: calcolare anche le altre faceva durare
+    il refresh oltre due ore, con i dati pubblicati in ritardo."""
+    allowed = get_settings().public_route_slug_list
     result = await session.execute(
         text(
             """
@@ -85,8 +93,11 @@ async def _load_corridors(session: AsyncSession) -> list[dict]:
             FROM corridor c
             JOIN route r ON r.corridor_id = c.id
             WHERE r.active
+              AND (cardinality(CAST(:allowed AS text[])) = 0
+                   OR r.slug = ANY(CAST(:allowed AS text[])))
             """
-        )
+        ),
+        {"allowed": allowed},
     )
     return [dict(row) for row in result.mappings().all()]
 
@@ -174,6 +185,20 @@ def _validate_series(series: dict[datetime, dict]) -> dict[datetime, tuple[str, 
     return results
 
 
+FORECAST_COLUMNS = (
+    "wave_height",
+    "wave_direction",
+    "wave_period",
+    "wave_peak_period",
+    "swell_wave_height",
+    "wind_wave_height",
+    "sea_surface_temperature",
+    "wind_speed_10m",
+    "wind_gusts_10m",
+    "wind_direction_10m",
+)
+
+
 async def _upsert_forecast_rows(
     session: AsyncSession,
     checkpoint_id: int,
@@ -181,90 +206,93 @@ async def _upsert_forecast_rows(
     run_time: datetime,
     series: dict[datetime, dict],
 ) -> int:
-    written = 0
+    """Una sola esecuzione batch per serie: scrivere riga per riga verso Neon costava
+    migliaia di round trip per run."""
     quality_by_time = _validate_series(series)
+    rows = []
+    anomalies = []
     for valid_time, row in series.items():
         quality, findings = quality_by_time[valid_time]
-        await session.execute(
-            text(
-                """
-                INSERT INTO forecast
-                    (checkpoint_id, source_id, valid_time, run_time, wave_height,
-                     wave_direction, wave_period, wave_peak_period, swell_wave_height,
-                     wind_wave_height, sea_surface_temperature, wind_speed_10m,
-                     wind_gusts_10m, wind_direction_10m, quality)
-                VALUES
-                    (:checkpoint_id, :source_id, :valid_time, :run_time, :wave_height,
-                     :wave_direction, :wave_period, :wave_peak_period, :swell_wave_height,
-                     :wind_wave_height, :sea_surface_temperature, :wind_speed_10m,
-                     :wind_gusts_10m, :wind_direction_10m, :quality)
-                ON CONFLICT (checkpoint_id, source_id, valid_time) DO UPDATE SET
-                    run_time = EXCLUDED.run_time,
-                    wave_height = EXCLUDED.wave_height,
-                    wave_direction = EXCLUDED.wave_direction,
-                    wave_period = EXCLUDED.wave_period,
-                    wave_peak_period = EXCLUDED.wave_peak_period,
-                    swell_wave_height = EXCLUDED.swell_wave_height,
-                    wind_wave_height = EXCLUDED.wind_wave_height,
-                    sea_surface_temperature = EXCLUDED.sea_surface_temperature,
-                    wind_speed_10m = EXCLUDED.wind_speed_10m,
-                    wind_gusts_10m = EXCLUDED.wind_gusts_10m,
-                    wind_direction_10m = EXCLUDED.wind_direction_10m,
-                    quality = EXCLUDED.quality,
-                    ingested_at = now()
-                """
-            ),
+        rows.append(
             {
                 "checkpoint_id": checkpoint_id,
                 "source_id": source_id,
                 "valid_time": valid_time,
                 "run_time": run_time,
                 "quality": quality,
-                **{
-                    k: row.get(k)
-                    for k in (
-                        "wave_height",
-                        "wave_direction",
-                        "wave_period",
-                        "wave_peak_period",
-                        "swell_wave_height",
-                        "wind_wave_height",
-                        "sea_surface_temperature",
-                        "wind_speed_10m",
-                        "wind_gusts_10m",
-                        "wind_direction_10m",
-                    )
-                },
-            },
+                **{k: row.get(k) for k in FORECAST_COLUMNS},
+            }
         )
-        for finding in findings:
-            await session.execute(
-                text(
-                    """
-                    INSERT INTO data_anomaly
-                        (checkpoint_id, source_id, valid_time, rule, severity, observed,
-                         expected, action)
-                    VALUES (:checkpoint_id, :source_id, :valid_time, :rule, :severity,
-                             :observed, :expected, :action)
-                    """
-                ),
-                {
-                    "checkpoint_id": checkpoint_id,
-                    "source_id": source_id,
-                    "valid_time": valid_time,
-                    "rule": finding.rule,
-                    "severity": finding.severity,
-                    "observed": finding.observed,
-                    "expected": finding.expected,
-                    "action": finding.action,
-                },
-            )
-        written += 1
-    return written
+        anomalies.extend(
+            {
+                "checkpoint_id": checkpoint_id,
+                "source_id": source_id,
+                "valid_time": valid_time,
+                "rule": f.rule,
+                "severity": f.severity,
+                "observed": f.observed,
+                "expected": f.expected,
+                "action": f.action,
+            }
+            for f in findings
+        )
+    if not rows:
+        return 0
+    cols = ", ".join(FORECAST_COLUMNS)
+    vals = ", ".join(f":{c}" for c in FORECAST_COLUMNS)
+    updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in FORECAST_COLUMNS)
+    await session.execute(
+        text(
+            f"""
+            INSERT INTO forecast
+                (checkpoint_id, source_id, valid_time, run_time, {cols}, quality)
+            VALUES (:checkpoint_id, :source_id, :valid_time, :run_time, {vals}, :quality)
+            ON CONFLICT (checkpoint_id, source_id, valid_time) DO UPDATE SET
+                run_time = EXCLUDED.run_time, {updates},
+                quality = EXCLUDED.quality, ingested_at = now()
+            """
+        ),
+        rows,
+    )
+    if anomalies:
+        await session.execute(
+            text(
+                """
+                INSERT INTO data_anomaly
+                    (checkpoint_id, source_id, valid_time, rule, severity, observed,
+                     expected, action)
+                VALUES (:checkpoint_id, :source_id, :valid_time, :rule, :severity,
+                         :observed, :expected, :action)
+                """
+            ),
+            anomalies,
+        )
+    return len(rows)
+
+
+async def _fetch_sst(
+    client: httpx.AsyncClient, checkpoints: list[dict]
+) -> dict[int, dict[datetime, float | None]]:
+    """Temperatura del mare dal `best_match` di Open-Meteo Marine.
+
+    I modelli d'onda (ecmwf_wam, meteofrance_wave, dwd_ewam) non la forniscono: chiesta
+    insieme a loro tornava sempre vuota, ed è per questo che il sito mostrava "— °C".
+    """
+    points = [OpenMeteoRequestPoint(str(cp["id"]), cp["lat"], cp["lon"]) for cp in checkpoints]
+    served = await fetch_marine(client, points, ["sea_surface_temperature"])
+    out: dict[int, dict[datetime, float | None]] = {}
+    for cp, w in zip(checkpoints, served, strict=True):
+        times = [datetime.fromisoformat(t).replace(tzinfo=UTC) for t in w.hourly_time]
+        values = w.hourly.get("sea_surface_temperature", [None] * len(times))
+        out[cp["id"]] = dict(zip(times, values, strict=True))
+    return out
 
 
 async def _fetch_open_meteo_model(
-    client: httpx.AsyncClient, model: str, checkpoints: list[dict]
+    client: httpx.AsyncClient,
+    model: str,
+    checkpoints: list[dict],
+    sst: dict[int, dict[datetime, float | None]] | None = None,
 ) -> dict[int, dict[datetime, dict]]:
     """Ritorna {checkpoint_id: {valid_time: {variabile: valore}}}."""
     points = [OpenMeteoRequestPoint(str(cp["id"]), cp["lat"], cp["lon"]) for cp in checkpoints]
@@ -291,6 +319,8 @@ async def _fetch_open_meteo_model(
                 row["wind_direction_10m"] = wnd.hourly.get("wind_direction_10m", [])[wind_i]
             else:
                 row["wind_speed_10m"] = row["wind_gusts_10m"] = row["wind_direction_10m"] = None
+            if row.get("sea_surface_temperature") is None and sst:
+                row["sea_surface_temperature"] = sst.get(cp["id"], {}).get(valid_time)
             series[valid_time] = row
         by_checkpoint[cp["id"]] = series
     return by_checkpoint
@@ -301,7 +331,17 @@ def _fetch_cmems_sync(
 ) -> dict[int, dict[datetime, dict]]:
     """Sincrono e bloccante (la Toolbox CMEMS lo è): va chiamato con
     `run_in_threadpool`, mai direttamente da una funzione async."""
-    dataset = cmems.open_wave_dataset(username, password)
+    lats = [cp["lat"] for cp in checkpoints]
+    lons = [cp["lon"] for cp in checkpoints]
+    margin = 0.25  # gradi: il punto di griglia più vicino può cadere appena fuori
+    now = datetime.now(UTC)
+    dataset = cmems.open_wave_dataset(
+        username,
+        password,
+        (min(lons) - margin, min(lats) - margin, max(lons) + margin, max(lats) + margin),
+        now - timedelta(hours=6),
+        now + timedelta(days=10),
+    )
     points = [(str(cp["id"]), cp["lat"], cp["lon"]) for cp in checkpoints]
     series_list = cmems.extract_checkpoints(dataset, points)
 
@@ -375,6 +415,11 @@ async def _refresh_corridor(session: AsyncSession, run_id: int, corridor: dict) 
     written_by_source["cmems_medwav"] = await _refresh_cmems(session, run_id, corridor, checkpoints)
 
     async with httpx.AsyncClient() as client:
+        try:
+            sst = await _fetch_sst(client, checkpoints)
+        except Exception:  # noqa: BLE001 - la temperatura è un dato accessorio
+            logger.exception("temperatura del mare non disponibile per %s", corridor["slug"])
+            sst = None
         for model in OPEN_METEO_MODELS:
             source_code = MODEL_TO_SOURCE_CODE[model]
             source_id = await _source_id(session, source_code)
@@ -383,7 +428,7 @@ async def _refresh_corridor(session: AsyncSession, run_id: int, corridor: dict) 
                 continue
             started = datetime.now(UTC)
             try:
-                by_checkpoint = await _fetch_open_meteo_model(client, model, checkpoints)
+                by_checkpoint = await _fetch_open_meteo_model(client, model, checkpoints, sst)
                 total_rows = 0
                 for checkpoint_id, series in by_checkpoint.items():
                     total_rows += await _upsert_forecast_rows(
@@ -438,14 +483,29 @@ async def _record_source_result(
     await session.commit()
 
 
+SCALAR_VARIABLES = (
+    "wave_period",
+    "wave_peak_period",
+    "swell_wave_height",
+    "wind_speed_10m",
+    "wind_gusts_10m",
+    "sea_surface_temperature",
+)
+DIRECTION_VARIABLES = ("wave_direction", "wind_direction_10m")
+
+# Il calcolo dell'ensemble riguarda solo il presente e il futuro: rileggere tutto lo
+# storico di ogni checkpoint a ogni run rallentava il job man mano che la tabella cresceva.
+ENSEMBLE_LOOKBACK = timedelta(hours=6)
+RETENTION = timedelta(days=3)
+
+
 async def _build_ensemble_for_checkpoint(
     session: AsyncSession, checkpoint_id: int, weights: dict
 ) -> int:
     rows = await session.execute(
         text(
             """
-            -- ::float8 su tutte le NUMERIC: weighted_combine() e classify_confidence()
-            -- fanno aritmetica con float, Decimal li romperebbe allo stesso modo.
+            -- ::float8 su tutte le NUMERIC: Decimal romperebbe l'aritmetica con float.
             SELECT f.valid_time, f.run_time, fs.code AS source_code, f.quality,
                    f.wave_height::float8 AS wave_height,
                    f.wave_direction::float8 AS wave_direction,
@@ -459,107 +519,85 @@ async def _build_ensemble_for_checkpoint(
             FROM forecast f
             JOIN forecast_source fs ON fs.id = f.source_id
             WHERE f.checkpoint_id = :checkpoint_id AND f.quality != 'rejected'
+              AND f.valid_time >= :since
             ORDER BY f.valid_time
             """
         ),
-        {"checkpoint_id": checkpoint_id},
+        {"checkpoint_id": checkpoint_id, "since": datetime.now(UTC) - ENSEMBLE_LOOKBACK},
     )
     by_time: dict[datetime, list[dict]] = {}
     for row in rows.mappings().all():
         by_time.setdefault(row["valid_time"], []).append(dict(row))
 
-    written = 0
+    out = []
     for valid_time, source_rows in by_time.items():
-        # dwd_ewam entra solo entro il suo orizzonte utile (§7.2): fuori da quello
-        # la sua stessa riga esiste (fetch riuscito) ma non deve pesare sulla media.
-        eligible_rows = [
+        # dwd_ewam entra solo entro il suo orizzonte utile (§7.2).
+        eligible = [
             r
             for r in source_rows
             if r["source_code"] != "om_dwd_ewam"
             or (valid_time - r["run_time"]).total_seconds() / 3600 <= DWD_EWAM_HORIZON_HOURS
         ]
-        values = {r["source_code"]: r["wave_height"] for r in eligible_rows}
-        combined = weighted_combine(values, weights)
+        combined = weighted_combine({r["source_code"]: r["wave_height"] for r in eligible}, weights)
         if combined is None:
             continue
-
-        oldest_run_time = min(r["run_time"] for r in eligible_rows)
+        oldest_run_time = min(r["run_time"] for r in eligible)
         horizon_hours = (valid_time - oldest_run_time).total_seconds() / 3600
         confidence, reason = classify_confidence(
             combined.mean, combined.sd, len(combined.sources_used), horizon_hours
         )
+        # Ogni variabile si combina sulle fonti che la forniscono davvero. Prima si
+        # prendevano tutte da una sola fonte "migliore": se quella non aveva un dato
+        # (CMEMS non ha vento né temperatura) il dato spariva dal sito.
+        record = {
+            "checkpoint_id": checkpoint_id,
+            "valid_time": valid_time,
+            "wave_height": combined.mean,
+            "wave_height_sd": combined.sd,
+            "wave_height_min": combined.minimum,
+            "wave_height_max": combined.maximum,
+            "douglas_grade": douglas_grade(max(combined.mean, 0.0)),
+            "source_count": len(combined.sources_used),
+            "sources_used": combined.sources_used,
+            "confidence": confidence,
+            "confidence_reason": reason,
+            "oldest_run_time": oldest_run_time,
+        }
+        for var in SCALAR_VARIABLES:
+            record[var] = weighted_scalar({r["source_code"]: r[var] for r in eligible}, weights)
+        for var in DIRECTION_VARIABLES:
+            record[var] = weighted_direction({r["source_code"]: r[var] for r in eligible}, weights)
+        out.append(record)
 
-        # I campi diversi da wave_height (direzione, periodo, vento, SST) vengono
-        # da una sola riga rappresentativa: si preferisce quality='ok' e, tra
-        # quelle, la fonte con il peso più alto — non la prima per ordine di query,
-        # che sarebbe arbitrario e potrebbe essere 'suspect'.
-        ok_rows = [r for r in eligible_rows if r["quality"] == "ok"] or eligible_rows
-        best = max(ok_rows, key=lambda r: weights.get(r["source_code"], 0))
+    if out:
+        cols = [k for k in out[0] if k not in ("checkpoint_id", "valid_time")]
         await session.execute(
             text(
-                """
-                INSERT INTO forecast_ensemble
-                    (checkpoint_id, valid_time, wave_height, wave_height_sd,
-                     wave_height_min, wave_height_max, wave_direction, wave_period,
-                     wave_peak_period, swell_wave_height, wind_speed_10m,
-                     wind_gusts_10m, wind_direction_10m, sea_surface_temperature,
-                     douglas_grade, source_count, sources_used, confidence,
-                     confidence_reason, oldest_run_time)
-                VALUES
-                    (:checkpoint_id, :valid_time, :wave_height, :wave_height_sd,
-                     :wave_height_min, :wave_height_max, :wave_direction, :wave_period,
-                     :wave_peak_period, :swell_wave_height, :wind_speed_10m,
-                     :wind_gusts_10m, :wind_direction_10m, :sea_surface_temperature,
-                     :douglas_grade, :source_count, :sources_used, :confidence,
-                     :confidence_reason, :oldest_run_time)
+                f"""
+                INSERT INTO forecast_ensemble (checkpoint_id, valid_time, {", ".join(cols)})
+                VALUES (:checkpoint_id, :valid_time, {", ".join(":" + c for c in cols)})
                 ON CONFLICT (checkpoint_id, valid_time) DO UPDATE SET
-                    wave_height = EXCLUDED.wave_height,
-                    wave_height_sd = EXCLUDED.wave_height_sd,
-                    wave_height_min = EXCLUDED.wave_height_min,
-                    wave_height_max = EXCLUDED.wave_height_max,
-                    wave_direction = EXCLUDED.wave_direction,
-                    wave_period = EXCLUDED.wave_period,
-                    wave_peak_period = EXCLUDED.wave_peak_period,
-                    swell_wave_height = EXCLUDED.swell_wave_height,
-                    wind_speed_10m = EXCLUDED.wind_speed_10m,
-                    wind_gusts_10m = EXCLUDED.wind_gusts_10m,
-                    wind_direction_10m = EXCLUDED.wind_direction_10m,
-                    sea_surface_temperature = EXCLUDED.sea_surface_temperature,
-                    douglas_grade = EXCLUDED.douglas_grade,
-                    source_count = EXCLUDED.source_count,
-                    sources_used = EXCLUDED.sources_used,
-                    confidence = EXCLUDED.confidence,
-                    confidence_reason = EXCLUDED.confidence_reason,
-                    oldest_run_time = EXCLUDED.oldest_run_time,
-                    computed_at = now()
+                    {", ".join(f"{c} = EXCLUDED.{c}" for c in cols)}, computed_at = now()
                 """
             ),
-            {
-                "checkpoint_id": checkpoint_id,
-                "valid_time": valid_time,
-                "wave_height": combined.mean,
-                "wave_height_sd": combined.sd,
-                "wave_height_min": combined.minimum,
-                "wave_height_max": combined.maximum,
-                "wave_direction": best["wave_direction"],
-                "wave_period": best["wave_period"],
-                "wave_peak_period": best["wave_peak_period"],
-                "swell_wave_height": best["swell_wave_height"],
-                "wind_speed_10m": best["wind_speed_10m"],
-                "wind_gusts_10m": best["wind_gusts_10m"],
-                "wind_direction_10m": best["wind_direction_10m"],
-                "sea_surface_temperature": best["sea_surface_temperature"],
-                "douglas_grade": douglas_grade(combined.mean),
-                "source_count": len(combined.sources_used),
-                "sources_used": combined.sources_used,
-                "confidence": confidence,
-                "confidence_reason": reason,
-                "oldest_run_time": oldest_run_time,
-            },
+            out,
         )
-        written += 1
     await session.commit()
-    return written
+    return len(out)
+
+
+async def _purge_old_rows(session: AsyncSession) -> None:
+    """Il piano gratuito di Neon ha spazio limitato: le ore passate non servono più."""
+    cutoff = datetime.now(UTC) - RETENTION
+    await session.execute(text("DELETE FROM forecast WHERE valid_time < :c"), {"c": cutoff})
+    await session.execute(
+        text("DELETE FROM forecast_ensemble WHERE valid_time < :c"), {"c": cutoff}
+    )
+    await session.execute(
+        text("DELETE FROM data_anomaly WHERE detected_at < :c"),
+        {"c": datetime.now(UTC) - timedelta(days=14)},
+    )
+    await session.commit()
 
 
 async def run_refresh(trigger: str = "cron") -> int:
@@ -586,6 +624,8 @@ async def run_refresh(trigger: str = "cron") -> int:
                 checkpoints_total += len(corridor_checkpoints)
                 for checkpoint in corridor_checkpoints:
                     await _build_ensemble_for_checkpoint(session, checkpoint["id"], weights)
+
+            await _purge_old_rows(session)
 
             # 'partial' se qualche fonte è fallita ma il run ha comunque scritto
             # qualcosa — un run che riesce solo su una fonte non è un successo

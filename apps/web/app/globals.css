@@ -179,29 +179,3 @@ input[type="datetime-local"] {
     transition-duration: 0.01ms !important;
   }
 }
-
-/* MapLibre: i controlli nativi in tinta con il resto. */
-.maplibregl-ctrl-attrib {
-  background: rgb(8 18 26 / 0.75) !important;
-  color: var(--ink-muted) !important;
-}
-.maplibregl-ctrl-attrib a {
-  color: var(--ink-muted) !important;
-}
-.maplibregl-popup-content {
-  background: var(--surface-high) !important;
-  color: var(--ink) !important;
-  border: 1px solid var(--border-strong);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.maplibregl-popup-anchor-top .maplibregl-popup-tip,
-.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
-.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
-  border-bottom-color: var(--surface-high) !important;
-}
-.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
-.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
-.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
-  border-top-color: var(--surface-high) !important;
-}

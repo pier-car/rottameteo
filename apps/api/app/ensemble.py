@@ -11,6 +11,7 @@ se la pratica mostrasse soglie migliori.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from statistics import fmean
 
@@ -21,6 +22,11 @@ CONFIDENCE_ORDER = ["bassa", "media", "alta"]
 # oltre 7 giorni la previsione è "indicativa" per esplicita scelta di prodotto (§9).
 HORIZON_MEDIA_CAP_HOURS = 120
 HORIZON_BASSA_CAP_HOURS = 168
+
+# Con il mare quasi calmo la dispersione relativa esplode senza significare nulla:
+# 0,1 m vs 0,3 m è il 100% ma per chi viaggia è lo stesso mare. Il rapporto si calcola
+# quindi su almeno questa altezza di riferimento.
+MIN_REFERENCE_HS_M = 1.0
 
 # Idem: 0.30 m è presa come "sensibilmente sopra" il range di RMSE misurato in Fase 0
 # (0.21-0.227 m sul Mediterraneo occidentale, API_RESEARCH.md §2.1), non un valore
@@ -67,6 +73,26 @@ def weighted_combine(values: dict[str, float], weights: dict[str, float]) -> Ens
     )
 
 
+def weighted_scalar(values: dict[str, float | None], weights: dict[str, float]) -> float | None:
+    """Media pesata di una variabile qualsiasi sulle fonti che la forniscono."""
+    usable = {c: v for c, v in values.items() if v is not None and weights.get(c, 0) > 0}
+    if not usable:
+        return None
+    return fmean(list(usable.values()), weights=[weights[c] for c in usable])
+
+
+def weighted_direction(values: dict[str, float | None], weights: dict[str, float]) -> float | None:
+    """Media pesata circolare in gradi: la media aritmetica di 350° e 10° darebbe 180°."""
+    usable = {c: v for c, v in values.items() if v is not None and weights.get(c, 0) > 0}
+    if not usable:
+        return None
+    x = sum(weights[c] * math.cos(math.radians(v)) for c, v in usable.items())
+    y = sum(weights[c] * math.sin(math.radians(v)) for c, v in usable.items())
+    if abs(x) < 1e-9 and abs(y) < 1e-9:
+        return None  # direzioni opposte che si annullano: nessuna direzione credibile
+    return math.degrees(math.atan2(y, x)) % 360
+
+
 def _downgrade(confidence: str) -> str:
     idx = CONFIDENCE_ORDER.index(confidence)
     return CONFIDENCE_ORDER[max(0, idx - 1)]
@@ -80,14 +106,15 @@ def classify_confidence(
     skill_rmse: float | None = None,
 ) -> tuple[str, str]:
     """Ritorna (confidence, motivo in italiano — mostrato all'utente, non solo loggato)."""
-    agreement_ratio = sd / mean if mean else 0.0
+    agreement_ratio = sd / max(mean, MIN_REFERENCE_HS_M)
     if agreement_ratio < 0.15:
         confidence = "alta"
     elif agreement_ratio <= 0.30:
         confidence = "media"
     else:
         confidence = "bassa"
-    reasons = [f"accordo fra modelli: dispersione {agreement_ratio:.0%} della media"]
+    spread = f"{sd:.1f}".replace(".", ",")  # testo mostrato in italiano
+    reasons = [f"i modelli differiscono di circa {spread} m sull'altezza d'onda"]
 
     if source_count <= 1:
         if confidence == "alta":

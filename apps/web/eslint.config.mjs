@@ -12,8 +12,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Copied from node_modules at build time (scripts/copy-maplibre-worker.mjs).
-    "public/maplibre-gl-worker.mjs",
   ]),
 ]);
 
