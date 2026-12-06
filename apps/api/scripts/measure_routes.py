@@ -81,7 +81,7 @@ def ships_near(lat: float, lon: float) -> dict[int, str]:
     data = get(
         "/v1/vessels",
         bbox=f"{lat - r:.4f},{lon - r:.4f},{lat + r:.4f},{lon + r:.4f}",
-        type="60-69",
+        type="60-79",
         max_age=f"{DAYS * 24}h",
         max_age_moving=f"{DAYS * 24}h",
     )
@@ -193,14 +193,27 @@ def resample(path, n):
 def measure(slug: str) -> dict:
     ka, kb, n = CORRIDORS[slug]
     a, b = PORTS[ka], PORTS[kb]
-    names = {**ships_near(a[1], a[2]), **ships_near(b[1], b[2])}
-    result = {"corridor": slug, "ships_seen": len(names), "crossings": []}
+    near_a, near_b = ships_near(a[1], a[2]), ships_near(b[1], b[2])
+    names = {**near_a, **near_b}
+    result = {
+        "corridor": slug,
+        "ships_seen": len(names),
+        "near": {ka: sorted(near_a.values()), kb: sorted(near_b.values())},
+        "diagnostica": [],
+        "crossings": [],
+    }
     paths, per_ship = [], {}
     for mmsi in list(names)[:MAX_SHIPS]:
         time.sleep(0.6)
         track = load_track(mmsi)
         if not track:
             continue
+        va, vb = visits(track, a), visits(track, b)
+        lats = [lat for _, lat in track["coords"]]
+        result["diagnostica"].append(
+            f"{names[mmsi] or mmsi}: {len(track['coords'])} punti, {len(va)} soste a {ka}, "
+            f"{len(vb)} a {kb}, lat {min(lats):.1f}-{max(lats):.1f}"
+        )
         for c in crossings(track, a, b):
             path = trimmed_path(track, c, a, b)
             if not path:
