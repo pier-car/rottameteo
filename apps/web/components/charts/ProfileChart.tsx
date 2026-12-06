@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import type { CrossingLeg } from "@/lib/api";
+/** Il grafico ha bisogno solo di posizione, orario e nome di ogni punto. */
+export interface ChartLeg {
+  name: string;
+  cumulative_nm: number;
+  eta: string;
+}
 import { fmtTime } from "@/lib/format";
 
 import { niceTicks, useWidth } from "./useWidth";
@@ -17,7 +22,7 @@ export interface ChartSeries {
 interface ProfileChartProps {
   title: string;
   unit: string;
-  legs: CrossingLeg[];
+  legs: ChartLeg[];
   series: ChartSeries[];
   /** Fascia min–max fra modelli (solo per la serie primaria). */
   band?: { min: (number | null)[]; max: (number | null)[] };
@@ -78,7 +83,7 @@ export default function ProfileChart({
   const plotW = width - M.left - M.right;
   const plotH = HEIGHT - M.top - M.bottom;
   const totalNm = legs.length ? legs[legs.length - 1].cumulative_nm || 1 : 1;
-  const x = (leg: CrossingLeg) => M.left + (leg.cumulative_nm / totalNm) * plotW;
+  const x = (leg: ChartLeg) => M.left + (leg.cumulative_nm / totalNm) * plotW;
 
   let yMin = Math.min(...all);
   let yMax = Math.max(...all);
@@ -197,7 +202,7 @@ export default function ProfileChart({
                 i === legs.length - 1 ||
                 (i % tickEvery === 0 && legs.length - 1 - i >= tickEvery) ? (
                   <text
-                    key={leg.seq}
+                    key={leg.name}
                     x={x(leg)}
                     y={HEIGHT - 10}
                     textAnchor={i === 0 ? "start" : i === legs.length - 1 ? "end" : "middle"}

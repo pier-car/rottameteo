@@ -62,10 +62,10 @@ const organizationJsonLd = {
 };
 
 const NAV = [
-  { href: "/rotte", label: "Rotte" },
-  { href: "/glossario", label: "Glossario" },
-  { href: "/fonti-dati", label: "Fonti e accuratezza" },
-  { href: "/chi-siamo", label: "Chi siamo" },
+  { href: "/rotte", label: "Rotte", mobile: true },
+  { href: "/glossario", label: "Glossario", mobile: true },
+  { href: "/fonti-dati", label: "Fonti", mobile: false },
+  { href: "/chi-siamo", label: "Chi siamo", mobile: false },
 ];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -83,7 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Vai al contenuto
         </a>
         <header className="sticky top-0 z-40 border-b border-border/70 bg-surface/80 backdrop-blur-md">
-          <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-3.5">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-x-6 px-5 py-3">
             <Link href="/" className="group flex items-center gap-2.5">
               <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden className="shrink-0">
                 <rect x="0.5" y="0.5" width="25" height="25" rx="7" fill="#0e1b27" stroke="#2d4559" />
@@ -101,25 +101,37 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 Bollettino di Rotta
               </span>
             </Link>
-            <nav aria-label="Principale" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+            <nav aria-label="Principale" className="flex items-center gap-x-4 text-sm sm:gap-x-5">
               {NAV.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="text-ink-muted transition-colors hover:text-ink"
+                  className={`text-ink-muted transition-colors hover:text-ink ${item.mobile ? "" : "hidden sm:inline"}`}
                 >
                   {item.label}
                 </Link>
               ))}
-              <AuthNavLink />
+              <span className="hidden sm:inline">
+                <AuthNavLink />
+              </span>
             </nav>
           </div>
         </header>
         <div id="contenuto" className="flex flex-1 flex-col">
           {children}
         </div>
-        <footer className="mt-24 border-t border-border/70">
-          <div className="mx-auto w-full max-w-5xl space-y-3 px-6 py-8 text-xs leading-relaxed text-ink-muted">
+        <footer className="mt-16 border-t border-border/70">
+          <div className="mx-auto w-full max-w-6xl space-y-3 px-5 py-8 text-xs leading-relaxed text-ink-muted">
+            <nav aria-label="Altre pagine" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              {NAV.map((item) => (
+                <Link key={item.href} href={item.href} className="hover:text-ink">
+                  {item.label}
+                </Link>
+              ))}
+              <Link href="/accedi" className="hover:text-ink">
+                Account
+              </Link>
+            </nav>
             <p>
               Previsioni elaborate da dati{" "}
               <a

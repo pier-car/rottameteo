@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -47,15 +47,39 @@ class CmemsCheckpointSeries:
 
 
 def open_wave_dataset(
-    username: str, password: str, dataset_id: str = DEFAULT_DATASET_ID
+    username: str,
+    password: str,
+    bbox: tuple[float, float, float, float],
+    start: datetime,
+    end: datetime,
+    dataset_id: str = DEFAULT_DATASET_ID,
 ) -> xr.Dataset:
+    """`bbox` = (min_lon, min_lat, max_lon, max_lat). Il dataset copre anni di dati
+    orari: senza ritaglio nel tempo e nello spazio ogni punto trascinerebbe l'archivio
+    intero, invece servono solo i prossimi giorni attorno alla rotta."""
     import copernicusmarine
 
+    min_lon, min_lat, max_lon, max_lat = bbox
     return copernicusmarine.open_dataset(
         dataset_id=dataset_id,
         username=username,
         password=password,
+        variables=list(VARIABLE_MAP),
+        minimum_longitude=min_lon,
+        maximum_longitude=max_lon,
+        minimum_latitude=min_lat,
+        maximum_latitude=max_lat,
+        start_datetime=start.strftime("%Y-%m-%dT%H:%M:%S"),
+        end_datetime=end.strftime("%Y-%m-%dT%H:%M:%S"),
     )
+
+
+def _to_datetimes(raw_times) -> list[datetime]:
+    """I tempi di xarray arrivano come numpy datetime64[ns]; `.tolist()` su quel tipo
+    restituisce interi in nanosecondi (era il bug che faceva fallire ogni run)."""
+    import pandas as pd
+
+    return [t.to_pydatetime().replace(tzinfo=UTC) for t in pd.to_datetime(raw_times)]
 
 
 def extract_checkpoints(
@@ -74,10 +98,7 @@ def extract_checkpoints(
     results = []
     for name, lat, lon in checkpoints:
         point = dataset.sel(latitude=lat, longitude=lon, method="nearest")
-        valid_times = [
-            t if isinstance(t, datetime) else t.astype("datetime64[s]").item()
-            for t in point["time"].values.tolist()
-        ]
+        valid_times = _to_datetimes(point["time"].values)
         values: dict[str, list[float | None]] = {}
         for cf_name, column in VARIABLE_MAP.items():
             if cf_name not in point.variables:

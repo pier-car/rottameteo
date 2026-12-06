@@ -1,198 +1,118 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import CrossingRibbon from "@/components/CrossingRibbon";
-import RouteChart from "@/components/RouteChart";
-import { ConfidenceBadge } from "@/components/ui";
-import {
-  dataOrNull,
-  fetchRoute,
-  fetchRoutes,
-  fetchTraversata,
-  type RouteDetail,
-  type RouteSummary,
-  type Traversata,
-} from "@/lib/api";
-import { comfortColor } from "@/lib/comfort";
-import { fmt1, fmtDayTime, fmtTime } from "@/lib/format";
+import NextSailingCard from "@/components/forecast/NextSailingCard";
+import SeaMap from "@/components/SeaMap";
+import type { RouteForecast } from "@/lib/forecast/types";
+import { mapGeometry } from "@/lib/map/geometry";
+import { getRouteForecast, PUBLIC_ROUTES } from "@/lib/server/forecast";
 import { absoluteUrl } from "@/lib/site";
 
-// La home mostra un verdetto vivo: tienila fresca, e se l'API dorme al primo caricamento
-// non congelare il messaggio di attesa per un'ora.
-export const revalidate = 900;
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   alternates: { canonical: absoluteUrl("/") },
 };
 
-function defaultDeparture(): Date {
-  const d = new Date();
-  d.setUTCMinutes(0, 0, 0);
-  d.setUTCHours(d.getUTCHours() + 2);
-  return d;
-}
-
-async function loadHome() {
-  const routes = dataOrNull(await fetchRoutes()) ?? [];
-  const departure = defaultDeparture();
-  const [crossings, detail] = await Promise.all([
-    Promise.all(
-      routes.map((route) => fetchTraversata(route.slug, departure.toISOString()).then(dataOrNull)),
-    ),
-    routes[0] ? fetchRoute(routes[0].slug).then(dataOrNull) : Promise.resolve(null),
-  ]);
-  return {
-    departure,
-    detail,
-    cards: routes.map((route, i) => ({ route, crossing: crossings[i] })),
-  };
-}
-
-function RouteCard({
-  route,
-  crossing,
-  departure,
-}: {
-  route: RouteSummary;
-  crossing: Traversata | null;
-  departure: Date;
-}) {
-  const worst = crossing?.complete ? crossing.worst_leg : null;
-  return (
-    <Link
-      href={`/rotte/${route.slug}`}
-      className="panel group block p-6 transition-all duration-300 hover:-translate-y-0.5 hover:border-border-strong"
-    >
-      <div className="flex items-baseline justify-between gap-4">
-        <h3 className="font-display text-xl font-semibold tracking-tight">
-          {route.origin_name} → {route.dest_name}
-        </h3>
-        <span className="tabular text-xs text-ink-muted">{route.distance_nm} nm</span>
-      </div>
-
-      {worst ? (
-        <div className="mt-5">
-          <p className="tabular text-xs uppercase tracking-[0.12em] text-ink-muted">
-            Partenza {fmtDayTime(departure.toISOString())}
-          </p>
-          <p className="font-display mt-2 text-3xl font-semibold leading-none tracking-tight">
-            <span style={{ color: comfortColor(worst.comfort_level ?? 1) }}>
-              {worst.comfort_label}
-            </span>
-          </p>
-          <div className="mt-5">
-            <CrossingRibbon legs={crossing?.legs ?? []} compact />
-          </div>
-          <p className="mt-4 text-sm text-ink-muted">
-            Tratto peggiore: {worst.name} verso le {fmtTime(worst.eta)}, onda {fmt1(worst.wave_height)} m.
-          </p>
-          {crossing?.confidence && (
-            <div className="mt-3">
-              <ConfidenceBadge confidence={crossing.confidence} />
-            </div>
-          )}
-        </div>
-      ) : (
-        <p className="mt-5 text-sm text-ink-muted">Previsione in aggiornamento.</p>
-      )}
-      <p className="mt-6 text-sm font-medium text-accent">
-        Previsione completa <span className="inline-block transition-transform group-hover:translate-x-1">→</span>
-      </p>
-    </Link>
-  );
+async function loadAll(): Promise<RouteForecast[]> {
+  try {
+    const all = await Promise.all(PUBLIC_ROUTES.map((slug) => getRouteForecast(slug)));
+    return all.filter((f): f is RouteForecast => f != null);
+  } catch (error) {
+    console.error("previsioni non disponibili", error);
+    return [];
+  }
 }
 
 const STEPS = [
   {
-    n: "01",
-    title: "La rotta vera",
-    text: "Nove punti sul percorso che la nave fa davvero, dal Mar di Sardegna al Mar Ligure, non una linea retta fra i porti.",
+    n: "1",
+    title: "La rotta vera, in nove punti",
+    text: "Dal porto di partenza a quello di arrivo, lungo il percorso dei traghetti: Asinara, ovest della Corsica, Mar Ligure.",
   },
   {
-    n: "02",
-    title: "L'ora di passaggio",
-    text: "Ogni punto è letto all'ora in cui la nave ci arriva, calcolata dalla tua partenza. Un temporale di notte non conta se sei già in porto.",
+    n: "2",
+    title: "All'ora in cui la nave ci passa",
+    text: "Per ogni partenza di linea si legge la previsione nel punto e nell'ora giusti, non il meteo del porto.",
   },
   {
-    n: "03",
-    title: "Un verdetto, con i numeri",
-    text: "Cinque livelli, da tranquilla a da evitare, con onda, periodo, vento e confidenza accanto. Se un termine non ti è chiaro c'è il glossario.",
+    n: "3",
+    title: "Più modelli, confrontati",
+    text: "Copernicus Marine e tre modelli d'onda europei: se non concordano, il sito lo dice.",
   },
 ];
 
-export default async function HomePage() {
-  const { departure, cards, detail } = await loadHome();
+export default async function Home() {
+  const forecasts = await loadAll();
+  const main = forecasts[0];
+  const mainSailing = main?.sailings.find((s) => s.crossing.complete) ?? main?.sailings[0];
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-6 pb-8 pt-12 sm:pt-16">
-      <section className="grid items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
+    <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-10 pt-8 sm:pt-14">
+      <section className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <div>
-          <p className="rise tabular text-xs uppercase tracking-[0.18em] text-accent">
-            Porto Torres ⇄ Genova
-          </p>
-          <h1 className="rise rise-1 font-display mt-4 text-5xl font-semibold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
+          <p className="text-sm font-medium text-accent">Traghetti Sardegna · Liguria</p>
+          <h1 className="font-display mt-3 text-[2.6rem] font-semibold leading-[1.02] tracking-tight sm:text-6xl">
             Com&apos;è il mare sulla tua traversata.
           </h1>
-          <p className="rise rise-2 mt-6 max-w-xl text-lg leading-relaxed text-ink-muted">
-            Previsioni calcolate lungo la rotta reale della nave, all&apos;ora in cui ci passa. Non il
-            meteo del porto di partenza: quello che incontrerai al largo.
+          <p className="mt-4 max-w-lg text-[17px] leading-relaxed text-ink-muted">
+            Onde e vento lungo la rotta, ora per ora, per ogni partenza di linea tra Porto Torres e Genova. Gratis,
+            senza registrazione.
           </p>
-          <div className="rise rise-3 mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
-            {cards[0] && (
-              <Link
-                href={`/rotte/${cards[0].route.slug}`}
-                className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition-transform hover:-translate-y-0.5"
-              >
-                Vedi la previsione
-              </Link>
+
+          <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            {forecasts.length ? (
+              forecasts.map((f) => (
+                <NextSailingCard
+                  key={f.route.slug}
+                  slug={f.route.slug}
+                  name={f.route.name}
+                  companies={f.route.companies}
+                  sailings={f.sailings}
+                />
+              ))
+            ) : (
+              <p className="panel p-5 text-ink-muted">Previsioni in aggiornamento: riprova fra qualche minuto.</p>
             )}
-            <Link href="/fonti-dati" className="text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline">
-              Come lo calcoliamo
-            </Link>
           </div>
         </div>
-        {detail && (
-          <div className="rise rise-2 mx-auto w-full max-w-sm lg:max-w-none">
-            <RouteChart
-              checkpoints={(detail as RouteDetail).checkpoints}
-              originName={detail.origin_name}
-              destName={detail.dest_name}
-            />
+
+        {main && (
+          <div className="panel hidden overflow-hidden lg:block">
+            <div className="aspect-[4/5]">
+              <SeaMap
+                geometry={mapGeometry(main.route.checkpoints)}
+                legs={mainSailing?.crossing.legs ?? null}
+                origin={main.route.origin}
+                destination={main.route.destination}
+                selected={null}
+                ship={null}
+              />
+            </div>
           </div>
         )}
       </section>
 
-      <section className="mt-20" aria-labelledby="adesso">
-        <h2 id="adesso" className="font-display text-2xl font-semibold tracking-tight">
-          Il mare adesso
-        </h2>
-        <p className="mt-1 text-sm text-ink-muted">Partendo fra due ore, nei due sensi.</p>
-        {cards.length === 0 ? (
-          <p className="panel mt-5 p-5 text-ink-muted">
-            Le previsioni non sono raggiungibili in questo momento. Riprova fra qualche minuto.
-          </p>
-        ) : (
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            {cards.map(({ route, crossing }) => (
-              <RouteCard key={route.slug} route={route} crossing={crossing} departure={departure} />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="mt-24" aria-labelledby="come">
-        <h2 id="come" className="font-display text-2xl font-semibold tracking-tight">
+      <section className="mt-20" aria-labelledby="come">
+        <h2 id="come" className="text-2xl font-semibold tracking-tight">
           Come funziona
         </h2>
-        <ol className="mt-6 grid gap-px overflow-hidden rounded-[var(--radius)] border border-border bg-border md:grid-cols-3">
-          {STEPS.map((step) => (
-            <li key={step.n} className="bg-surface-raised p-6">
-              <span className="tabular text-xs text-accent">{step.n}</span>
-              <h3 className="font-display mt-3 text-lg font-semibold tracking-tight">{step.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-ink-muted">{step.text}</p>
+        <ol className="mt-6 grid gap-6 sm:grid-cols-3">
+          {STEPS.map((s) => (
+            <li key={s.n} className="border-t border-border pt-4">
+              <span className="tabular text-sm text-accent">{s.n}</span>
+              <h3 className="mt-1 font-semibold">{s.title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{s.text}</p>
             </li>
           ))}
         </ol>
+        <p className="mt-8 text-sm text-ink-muted">
+          Cosa vogliono dire i livelli di comfort e la confidenza:{" "}
+          <Link href="/glossario" className="text-accent underline-offset-4 hover:underline">
+            glossario
+          </Link>
+          .
+        </p>
       </section>
     </main>
   );

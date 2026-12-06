@@ -126,3 +126,20 @@ async def test_fetch_open_meteo_model_returns_series_for_real_checkpoints():
         row = series[first_time]
         assert "wave_height" in row
         assert "wind_speed_10m" in row
+
+
+def test_cmems_times_are_converted_from_numpy_datetime64():
+    """Ogni run falliva con AttributeError: i tempi xarray arrivano come datetime64."""
+    import numpy as np
+    import xarray as xr
+
+    from app.sources.cmems import extract_checkpoints
+
+    times = np.array(["2026-12-06T00:00", "2026-12-06T01:00"], dtype="datetime64[ns]")
+    ds = xr.Dataset(
+        {"VHM0": (("time", "latitude", "longitude"), np.full((2, 2, 2), 1.2))},
+        coords={"time": times, "latitude": [41.0, 41.1], "longitude": [8.2, 8.3]},
+    )
+    [series] = extract_checkpoints(ds, [("cp", 41.04, 8.26)])
+    assert series.valid_times[1] == datetime(2026, 12, 6, 1, tzinfo=UTC)
+    assert series.values["wave_height"] == [1.2, 1.2]
