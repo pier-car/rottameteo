@@ -1,6 +1,6 @@
 /** Le frasi che chi viaggia legge: verdetto, momento peggiore, consiglio pratico. */
 
-import type { Confidence, Crossing, Leg } from "@/lib/forecast/types";
+import type { Confidence, Crossing, Leg, Sailing } from "@/lib/forecast/types";
 import { compass, fmt0, fmt1, fmtTime } from "@/lib/format";
 
 export const TIPS: Record<number, string> = {
@@ -66,4 +66,28 @@ export function positionAt(c: Crossing, t: number): { index: number; fraction: n
     if (t <= etas[i + 1]) return { index: i, fraction: (t - etas[i]) / (etas[i + 1] - etas[i] || 1) };
   }
   return { index: etas.length - 1, fraction: 0 };
+}
+
+export interface WeekSummary {
+  best: Sailing;
+  bestLevel: number;
+  worstLevel: number;
+  /** Partenze con livello 4 o 5 (da evitare / sconsigliata). */
+  rough: Sailing[];
+}
+
+/** Dalla lista delle partenze: la migliore dei prossimi giorni e quelle da evitare. Null se
+ * ci sono meno di tre previsioni complete, o se il mare è lo stesso ogni giorno. */
+export function weekSummary(sailings: Sailing[]): WeekSummary | null {
+  const scored = sailings
+    .map((s) => ({ s, level: worstLeg(s.crossing)?.comfort_level ?? null, ok: s.crossing.complete }))
+    .filter((x): x is { s: Sailing; level: number; ok: true } => x.ok && x.level != null);
+  if (scored.length < 3) return null;
+  const bestLevel = Math.min(...scored.map((x) => x.level));
+  const worstLevel = Math.max(...scored.map((x) => x.level));
+  if (bestLevel === worstLevel) return null;
+  // A parità di livello, la partenza con l'onda massima più bassa.
+  const waveMax = (s: Sailing) => maxOf(s.crossing.legs, (l) => l.wave_height) ?? 99;
+  const best = scored.filter((x) => x.level === bestLevel).sort((a, b) => waveMax(a.s) - waveMax(b.s))[0].s;
+  return { best, bestLevel, worstLevel, rough: scored.filter((x) => x.level >= 4).map((x) => x.s) };
 }

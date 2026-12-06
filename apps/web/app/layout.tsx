@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, IBM_Plex_Mono, Public_Sans } from "next/font/googl
 import Link from "next/link";
 
 import AuthNavLink from "@/components/AuthNavLink";
+import ServiceWorker from "@/components/ServiceWorker";
 import { SAIL_AND_CLEAN_URL } from "@/components/Recommended";
 import { ORGANIZATION_ID, SITE_URL, WEBSITE_ID } from "@/lib/site";
 
@@ -121,6 +122,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div id="contenuto" className="flex flex-1 flex-col">
           {children}
         </div>
+        <ServiceWorker />
         <footer className="mt-16 border-t border-border/70">
           <div className="mx-auto w-full max-w-6xl space-y-3 px-5 py-8 text-xs leading-relaxed text-ink-muted">
             <nav aria-label="Altre pagine" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
