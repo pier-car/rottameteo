@@ -26,7 +26,7 @@ CORRIDORS: dict[str, list[RawCheckpoint]] = {
         # (29 novembre - 6 dicembre 2026, tracce AIS di Open Waters), entro 1-2 miglia
         # l'una dall'altra. La rotta passa a est dell'Asinara e 6-15 miglia al largo della
         # costa occidentale della Corsica.
-        RawCheckpoint("Rada Porto Torres", 40.87, 8.41),
+        RawCheckpoint("Rada Porto Torres", 40.87, 8.40),
         RawCheckpoint("Nord-est Asinara", 41.15, 8.44),
         RawCheckpoint("Mar di Sardegna", 41.60, 8.43),
         RawCheckpoint("Ovest Capo Rosso (Corsica)", 42.20, 8.41),
