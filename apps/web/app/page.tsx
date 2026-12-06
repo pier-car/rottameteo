@@ -56,8 +56,8 @@ export default async function Home() {
             Com&apos;è il mare sulla tua traversata.
           </h1>
           <p className="mt-4 max-w-lg text-[17px] leading-relaxed text-ink-muted">
-            Onde e vento lungo la rotta, ora per ora, per ogni partenza di linea tra Porto Torres e Genova. Gratis,
-            senza registrazione.
+            Onde e vento lungo la rotta, ora per ora, per ogni partenza di linea tra Porto Torres e Genova. E quando
+            la nave è in mare, dov&apos;è e a che ora arriva. Gratis, senza registrazione.
           </p>
 
           <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import RouteView from "@/components/forecast/RouteView";
+import Recommended from "@/components/Recommended";
 import type { RouteForecast } from "@/lib/forecast/types";
 import { fmtDuration } from "@/lib/format";
 import { mapGeometry } from "@/lib/map/geometry";
@@ -148,6 +149,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
         horizonEnd={horizon_end}
       />
 
+
       <section className="mt-14 max-w-prose" aria-labelledby="leggere">
         <h2 id="leggere" className="text-xl font-semibold tracking-tight">
           Come si calcola
@@ -173,8 +175,15 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
             </Link>
             . Non sostituiscono gli avvisi ufficiali né le decisioni della compagnia e del comandante.
           </p>
+          <p>
+            La posizione delle navi arriva dai segnali AIS che le navi stesse trasmettono, raccolti da ricevitori a terra
+            (Open Waters AIS): l&apos;arrivo è stimato dalla velocità reale e dalla distanza che manca lungo la rotta, più
+            il tempo di manovra in porto.
+          </p>
         </div>
       </section>
+
+      <Recommended />
     </main>
   );
 }

@@ -36,6 +36,12 @@ login), non dall'API su Render: niente attese quando il servizio gratuito è spe
   sugli stessi dati; in più le direzioni si interpolano sul cerchio e l'arrivo ha un verdetto.
 - `data/orari.json`: orari di linea, inseriti a mano. Unica fonte degli orari.
 - `app/api/traversata`: calcolo per un orario qualsiasi (nave in ritardo).
+- `app/api/navi` + `lib/server/ships.ts` + `lib/ships/match.ts`: navi in rotta adesso, da
+  [Open Waters AIS](https://openwaters.io/ais/) (accesso anonimo gratuito; `OPENWATERS_AIS_TOKEN`
+  facoltativo per limiti più alti). Riconosce le navi passeggeri dirette al porto di arrivo e
+  lungo la rotta, stima l'arrivo in banchina dalla velocità reale. Risposta in cache 60 s: la
+  fonte si interroga al massimo una volta al minuto per rotta. I crediti delle fonti vanno
+  mostrati accanto ai dati (condizione d'uso).
 - `components/SeaMap.tsx` + `lib/map/basemap.ts`: carta in SVG con la costa vera (Natural
   Earth 1:10m, generata da `npm run basemap`), senza tile esterne.
 
@@ -49,6 +55,8 @@ login), non dall'API su Render: niente attese quando il servizio gratuito è spe
 
 ## Limiti noti
 
-- La posizione della nave è stimata da orario di partenza e durata tipica (11 h), non da AIS.
+- La posizione delle navi viene da ricevitori AIS a terra: in mare aperto il segnale può mancare
+  per qualche decina di minuti, e allora la posizione è stimata. Senza navi in rotta, la carta
+  mostra la posizione stimata dall'orario.
 - Gli orari di linea sono quelli abituali indicati a mano: da confrontare con le tabelle
   ufficiali delle compagnie.

@@ -9,6 +9,7 @@ import { fmt1, fmtTime } from "@/lib/format";
 import { dayLabel, fmtKn, maxOf, worstLeg, worstSentence } from "@/lib/verdict";
 
 import { LevelChip } from "./Bits";
+import { useShips } from "./LiveShips";
 
 const subscribe = (cb: () => void) => {
   const id = setInterval(cb, 60_000);
@@ -31,6 +32,7 @@ export default function NextSailingCard({ slug, name, companies, sailings }: Pro
   const c = next?.crossing;
   const w = c ? worstLeg(c) : null;
   const level = c?.complete ? (w?.comfort_level ?? null) : null;
+  const underway = useShips(slug)?.ships.find((s) => s.status === "underway");
 
   return (
     <Link
@@ -42,6 +44,19 @@ export default function NextSailingCard({ slug, name, companies, sailings }: Pro
         <h3 className="font-display text-xl font-semibold tracking-tight">{name}</h3>
         <span className="text-xs text-ink-muted">{companies.join(" · ")}</span>
       </div>
+
+      {underway && (
+        <p className="mt-3 flex items-center gap-2 text-sm">
+          <span aria-hidden className="relative inline-flex h-2 w-2">
+            <span className="ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-60" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+          </span>
+          <span>
+            In navigazione ora: <strong className="font-medium">{underway.name ?? "nave di linea"}</strong>
+            {underway.eta && <>, arrivo stimato {fmtTime(underway.eta)}</>}
+          </span>
+        </p>
+      )}
 
       {c ? (
         <>

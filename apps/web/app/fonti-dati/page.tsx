@@ -36,6 +36,26 @@ export default function FontiDatiPage() {
       </section>
 
       <section>
+        <h2>Posizione delle navi</h2>
+        <p>
+          Le navi trasmettono via radio, con il sistema AIS, posizione, rotta, velocità e porto di
+          destinazione. Il sito legge questi segnali da{" "}
+          <a href="https://openwaters.io/ais/" rel="noopener">Open Waters AIS</a>, che li raccoglie da
+          ricevitori a terra, fra cui la rete{" "}
+          <a href="https://www.aishub.net" rel="noopener">AISHub</a> e aisstream.io. Una nave conta
+          per una rotta se è una nave passeggeri, ha come destinazione il porto di arrivo della rotta
+          e naviga lungo il percorso.
+        </p>
+        <p>
+          L&apos;arrivo è stimato dalla distanza che manca lungo la rotta e dalla velocità reale della
+          nave, più il tempo di manovra in porto misurato sulle tracce (circa 30 minuti a Genova, 15 a
+          Porto Torres). Non è un dato della compagnia. In mare aperto il segnale può mancare per
+          qualche decina di minuti: in quel caso la posizione mostrata è una stima, ed è indicato da
+          quanto manca il segnale.
+        </p>
+      </section>
+
+      <section>
         <h2>Come si arriva al numero che vedi</h2>
         <p>
           Per ogni punto della rotta e per ogni ora i modelli d&apos;onda vengono combinati con una
@@ -59,11 +79,13 @@ export default function FontiDatiPage() {
         <h2>La rotta</h2>
         <p>
           I punti di previsione non stanno su una linea retta fra i porti: seguono il percorso che le
-          navi fanno davvero, ad esempio a ovest della Corsica nella Porto Torres – Genova. Ogni punto
-          è stato verificato contro la griglia dei modelli, per essere sicuri che cada in mare e non a
-          terra. Sulla Porto Torres – Genova la lunghezza calcolata, 213 miglia, si discosta dello
-          0,9% da quella pubblicata dalle compagnie. Il punto di Porto Torres cade a circa 10 km dal
-          primo punto di mare utile del modello e nel sito è indicato come approssimato.
+          navi fanno davvero. Sulla Porto Torres – Genova sono ricavati dalle tracce AIS di 14
+          traversate di linea di fine novembre e inizio dicembre 2026, che passano a est
+          dell&apos;Asinara e a 6-15 miglia dalla costa occidentale della Corsica, entro 1-2 miglia
+          l&apos;una dall&apos;altra. La rotta è lunga circa 212 miglia. Ogni punto è verificato
+          contro la griglia dei modelli, per essere sicuri che cada in mare e non a terra. Il punto
+          di Porto Torres cade a circa 10 km dal primo punto di mare utile del modello ed è indicato
+          come approssimato.
         </p>
       </section>
 

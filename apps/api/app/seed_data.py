@@ -22,15 +22,19 @@ class RawCheckpoint:
 
 CORRIDORS: dict[str, list[RawCheckpoint]] = {
     "porto-torres-genova": [
+        # Punti sulla rotta che i traghetti seguono davvero: media di 14 traversate Moby
+        # (29 novembre - 6 dicembre 2026, tracce AIS di Open Waters), entro 1-2 miglia
+        # l'una dall'altra. La rotta passa a est dell'Asinara e 6-15 miglia al largo della
+        # costa occidentale della Corsica.
         RawCheckpoint("Rada Porto Torres", 40.87, 8.40),
-        RawCheckpoint("Nord Asinara", 41.15, 8.28),
-        RawCheckpoint("Mar di Sardegna", 41.60, 8.25),
-        RawCheckpoint("Ovest Capo Rosso (Corsica)", 42.10, 8.25),
-        RawCheckpoint("Ovest Calvi", 42.60, 8.35),
-        RawCheckpoint("Mar Ligure sud", 43.10, 8.50),
-        RawCheckpoint("Mar Ligure centro", 43.60, 8.65),
-        RawCheckpoint("Avvicinamento Liguria", 44.05, 8.80),
-        RawCheckpoint("Rada Genova", 44.35, 8.90),
+        RawCheckpoint("Nord-est Asinara", 41.15, 8.44),
+        RawCheckpoint("Mar di Sardegna", 41.60, 8.43),
+        RawCheckpoint("Ovest Capo Rosso (Corsica)", 42.20, 8.41),
+        RawCheckpoint("Ovest Calvi", 42.65, 8.48),
+        RawCheckpoint("Mar Ligure sud", 43.15, 8.62),
+        RawCheckpoint("Mar Ligure centro", 43.60, 8.75),
+        RawCheckpoint("Avvicinamento Liguria", 44.05, 8.89),
+        RawCheckpoint("Rada Genova", 44.36, 8.96),
     ],
     "olbia-civitavecchia": [
         RawCheckpoint("Uscita Golfo di Olbia", 40.93, 9.62),
