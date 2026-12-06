@@ -80,3 +80,29 @@ export function upcomingDepartures(slug: string, fromMs: number, days: number): 
   }
   return [...byTime.values()].sort((a, b) => a.departureMs - b.departureMs);
 }
+
+export interface HabitualDeparture {
+  time: string; // HH:MM ora italiana
+  arrival: string; // HH:MM, partenza + durata
+  companies: string[];
+  daily: boolean;
+}
+
+/** Gli orari abituali della rotta, uno per ora di partenza, per le descrizioni in pagina. */
+export function habitualDepartures(slug: string): HabitualDeparture[] {
+  const byTime = new Map<string, { companies: Set<string>; days: Set<number>; durata: number | null }>();
+  for (const c of CORSE.filter((x) => x.rotta === slug)) {
+    const e = byTime.get(c.partenza) ?? { companies: new Set<string>(), days: new Set<number>(), durata: c.durata_min };
+    for (const name of c.compagnia.split(" / ")) e.companies.add(name);
+    for (const d of c.giorni) e.days.add(d);
+    byTime.set(c.partenza, e);
+  }
+  return [...byTime]
+    .map(([time, e]) => {
+      const [h, m] = time.split(":").map(Number);
+      const end = (h * 60 + m + (e.durata ?? 0)) % 1440;
+      const arrival = `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`;
+      return { time, arrival, companies: [...e.companies], daily: e.days.size === 7 };
+    })
+    .sort((a, b) => a.time.localeCompare(b.time));
+}

@@ -18,7 +18,7 @@
       "durata_min": 660,
       "valido_dal": null,
       "valido_al": null,
-      "fonte": "indicazione del titolare del sito (orario abituale), da confrontare con la tabella ufficiale della compagnia"
+      "fonte": "indicazione del titolare del sito (orario abituale), confermata dalle partenze reali osservate via AIS tra il 30 novembre e il 5 dicembre 2026 (20:47-20:49); da confrontare con la tabella ufficiale della compagnia"
     },
     {
       "rotta": "porto-torres-genova",
@@ -37,26 +37,7 @@
       "durata_min": 660,
       "valido_dal": null,
       "valido_al": null,
-      "fonte": "indicazione del titolare del sito (orario abituale), da confrontare con la tabella ufficiale della compagnia"
-    },
-    {
-      "rotta": "genova-porto-torres",
-      "compagnia": "Tirrenia / Moby",
-      "nave": null,
-      "giorni": [
-        0,
-        1,
-        2,
-        3,
-        4,
-        5,
-        6
-      ],
-      "partenza": "20:00",
-      "durata_min": 660,
-      "valido_dal": null,
-      "valido_al": null,
-      "fonte": "indicazione del titolare del sito (orario abituale), da confrontare con la tabella ufficiale della compagnia"
+      "fonte": "indicazione del titolare del sito (orario abituale), confermata dalle partenze reali osservate via AIS tra il 30 novembre e il 5 dicembre 2026 (20:47-20:49); da confrontare con la tabella ufficiale della compagnia"
     },
     {
       "rotta": "genova-porto-torres",
@@ -75,7 +56,7 @@
       "durata_min": 660,
       "valido_dal": null,
       "valido_al": null,
-      "fonte": "indicazione del titolare del sito (orario abituale), da confrontare con la tabella ufficiale della compagnia"
+      "fonte": "indicazione del titolare del sito (orario abituale), confermata dalle partenze reali osservate via AIS tra il 30 novembre e il 5 dicembre 2026 (20:29-20:43); da confrontare con la tabella ufficiale della compagnia"
     }
   ]
 }
