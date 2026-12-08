@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import Punctuality from "@/components/forecast/Punctuality";
 import RouteView from "@/components/forecast/RouteView";
 import Recommended from "@/components/Recommended";
 import type { RouteForecast } from "@/lib/forecast/types";
+import { punctualSentence, type PunctualRow, shipName, summarize } from "@/lib/forecast/punctuality";
 import { habitualDepartures } from "@/lib/forecast/schedule";
 import { fmtDuration } from "@/lib/format";
 import { mapGeometry } from "@/lib/map/geometry";
 import { getRouteForecast, getRouteInfo, PUBLIC_ROUTES } from "@/lib/server/forecast";
+import { getPunctuality } from "@/lib/server/observed";
 import { absoluteUrl, ORGANIZATION_ID, SITE_URL } from "@/lib/site";
 
 // Statica e rigenerata ogni 5 minuti: il refresh dei dati gira quattro volte al giorno,
@@ -65,6 +68,8 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
   }
 
   const { route, sailings, updated_at, horizon_end } = forecast;
+  const observed = await getPunctuality(route.slug, route.duration_min);
+  const ships = [...new Set(observed.map((r) => shipName(r.ship_name)).filter((n) => n !== "Nave di linea"))];
   const url = absoluteUrl(`/rotte/${route.slug}`);
   const { checkpoints, ...routeMeta } = route;
 
@@ -130,6 +135,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
           <p className="tabular mt-1.5 text-sm text-ink-muted">
             {Math.round(route.distance_nm)} miglia · circa {fmtDuration(route.duration_min)}
             {route.companies.length > 0 && <> · {route.companies.join(", ")}</>}
+            {ships.length > 0 && <> · navi: {ships.join(", ")}</>}
           </p>
         </div>
         {route.opposite_slug && (
@@ -149,6 +155,8 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
         updatedAt={updated_at}
         horizonEnd={horizon_end}
       />
+
+      <Punctuality rows={observed} destination={route.destination} />
 
 
       <section className="mt-14 max-w-prose" aria-labelledby="leggere">
@@ -184,7 +192,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
         </div>
       </section>
 
-      <Faq route={route} />
+      <Faq route={route} observed={observed} />
 
       <Recommended />
     </main>
@@ -199,8 +207,9 @@ const ORE = (min: number) => {
 
 /** Le domande che chi cerca questa traversata si fa davvero, con risposte dai dati della
  * rotta. Testo normale, senza dati strutturati: i risultati FAQ di Google sono stati ritirati. */
-function Faq({ route }: { route: RouteForecast["route"] }) {
+function Faq({ route, observed }: { route: RouteForecast["route"]; observed: PunctualRow[] }) {
   const departures = habitualDepartures(route.slug);
+  const punctual = summarize(observed);
   const where = `${route.origin} → ${route.destination}`;
   return (
     <section className="mt-14 max-w-prose" aria-labelledby="domande">
@@ -224,6 +233,16 @@ function Faq({ route }: { route: RouteForecast["route"] }) {
                 .map((d) => `alle ${d.time}, con arrivo previsto verso le ${d.arrival} (${d.companies.join(" / ")})`)
                 .join("; ")}
               . Sono orari abituali: controlla sempre la tabella della compagnia per la tua data.
+            </dd>
+          </div>
+        )}
+        {punctual && punctual.with_schedule > 0 && (
+          <div>
+            <dt className="font-medium">Il traghetto {where} arriva in orario?</dt>
+            <dd className="mt-1 text-ink-muted">
+              {punctualSentence(punctual, route.destination)}{" "}
+              Gli orari reali di partenza e arrivo sono nella tabella &quot;Com&apos;è andata nei giorni scorsi&quot;,
+              ricavata dai segnali AIS delle navi.
             </dd>
           </div>
         )}

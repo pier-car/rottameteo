@@ -41,3 +41,12 @@ jobs:
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
           OPEN_METEO_API_KEY: ${{ secrets.OPEN_METEO_API_KEY }}
         run: python scripts/run_refresh.py
+
+      # Partenze e arrivi reali delle navi (tracce AIS): gira anche se il refresh fallisce e
+      # non lo fa fallire, perché è un dato in più e non la previsione.
+      - name: Record observed sailings
+        if: always()
+        continue-on-error: true
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python scripts/observe_sailings.py

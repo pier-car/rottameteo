@@ -67,5 +67,8 @@ login), non dall'API su Render: niente attese quando il servizio gratuito è spe
   orari vanno prima misurati con `apps/api/scripts/measure_routes.py`.
 - "Mare qui" (`/mare`) legge Open-Meteo direttamente dal server (cache 30 minuti, coordinate
   arrotondate a 0,05°). Il piano gratuito è non commerciale e ha limiti di richieste.
+- Partenze e arrivi reali (tabella `observed_sailing`) li scrive `apps/api/scripts/observe_sailings.py`
+  dopo ogni refresh (passo in `refresh.yml`). Lo script crea la tabella se manca. Con le tracce a
+  5 minuti gli orari sono giusti entro una decina di minuti.
 - Gli orari di linea sono quelli abituali indicati a mano: da confrontare con le tabelle
   ufficiali delle compagnie.
