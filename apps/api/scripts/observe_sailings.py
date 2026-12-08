@@ -52,6 +52,50 @@ CREATE TABLE IF NOT EXISTS observed_sailing (
 );
 CREATE INDEX IF NOT EXISTS observed_sailing_route_dep
   ON observed_sailing (route_slug, departed_at DESC);
+ALTER TABLE observed_sailing
+  ADD COLUMN IF NOT EXISTS wave_max_m    NUMERIC(4,2),
+  ADD COLUMN IF NOT EXISTS wave_mean_m   NUMERIC(4,2),
+  ADD COLUMN IF NOT EXISTS wave_from_deg NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS wind_mean_kn  NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS wind_max_kn   NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS gust_max_kn   NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS wind_from_deg NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS weather_points INTEGER;
+"""
+
+# Il mare durante la traversata, dalla previsione più recente per quelle ore (forecast_ensemble,
+# che il refresh tiene per 3 giorni): lungo tutta la rotta, fra partenza e arrivo. Serve a
+# confrontare i ritardi con le condizioni; il vento nel database è in km/h, qui in nodi.
+
+
+def _circular_mean(col: str) -> str:
+    """Media di direzioni in gradi (0-360), senza il salto fra 359 e 0."""
+    return (
+        f"mod(degrees(atan2(avg(sin(radians({col}))),\n"
+        f"                  avg(cos(radians({col})))))::numeric + 360, 360)"
+    )
+
+
+WEATHER = f"""
+UPDATE observed_sailing o SET
+  wave_max_m = s.wave_max, wave_mean_m = s.wave_mean, wave_from_deg = s.wave_from,
+  wind_mean_kn = s.wind_mean, wind_max_kn = s.wind_max, gust_max_kn = s.gust_max,
+  wind_from_deg = s.wind_from, weather_points = s.n
+FROM (
+  SELECT count(*) AS n,
+         max(e.wave_height) AS wave_max,
+         avg(e.wave_height) AS wave_mean,
+         {_circular_mean("e.wave_direction")} AS wave_from,
+         avg(e.wind_speed_10m) / 1.852 AS wind_mean,
+         max(e.wind_speed_10m) / 1.852 AS wind_max,
+         max(e.wind_gusts_10m) / 1.852 AS gust_max,
+         {_circular_mean("e.wind_direction_10m")} AS wind_from
+  FROM route r
+  JOIN checkpoint c ON c.corridor_id = r.corridor_id AND c.active
+  JOIN forecast_ensemble e ON e.checkpoint_id = c.id
+  WHERE r.slug = $1 AND e.valid_time BETWEEN $2 AND $3
+) s
+WHERE o.id = $4 AND s.n > 0
 """
 
 
@@ -147,16 +191,19 @@ async def save(rows: list[dict]) -> None:
                     r["mmsi"],
                     r["departed_at"],
                 )
-                await conn.execute(
+                new_id = await conn.fetchval(
                     """INSERT INTO observed_sailing
                        (route_slug, mmsi, ship_name, departed_at, arrived_at, duration_min)
-                       VALUES ($1, $2, $3, $4, $5, $6)""",
+                       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id""",
                     r["route_slug"],
                     r["mmsi"],
                     r["ship_name"],
                     r["departed_at"],
                     r["arrived_at"],
                     r["duration_min"],
+                )
+                await conn.execute(
+                    WEATHER, r["route_slug"], r["departed_at"], r["arrived_at"], new_id
                 )
     finally:
         await conn.close()

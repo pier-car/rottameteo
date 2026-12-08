@@ -12,3 +12,15 @@ CREATE TABLE IF NOT EXISTS observed_sailing (
 );
 CREATE INDEX IF NOT EXISTS observed_sailing_route_dep
   ON observed_sailing (route_slug, departed_at DESC);
+
+-- Il mare durante la traversata (previsione più recente per quelle ore), per confrontarlo con
+-- i ritardi. Vento in nodi.
+ALTER TABLE observed_sailing
+  ADD COLUMN IF NOT EXISTS wave_max_m    NUMERIC(4,2),
+  ADD COLUMN IF NOT EXISTS wave_mean_m   NUMERIC(4,2),
+  ADD COLUMN IF NOT EXISTS wave_from_deg NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS wind_mean_kn  NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS wind_max_kn   NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS gust_max_kn   NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS wind_from_deg NUMERIC(4,1),
+  ADD COLUMN IF NOT EXISTS weather_points INTEGER;
