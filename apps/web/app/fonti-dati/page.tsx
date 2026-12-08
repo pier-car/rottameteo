@@ -62,6 +62,22 @@ export default function FontiDatiPage() {
       </section>
 
       <section>
+        <h2>Partenze, arrivi e ritardi</h2>
+        <p>
+          Quattro volte al giorno il sito guarda le tracce AIS delle navi passeggeri passate dai porti
+          della rotta e registra ogni traversata completa: la partenza è l&apos;ultima posizione ferma in
+          porto, l&apos;arrivo la prima posizione ferma nel porto d&apos;arrivo. Con un punto ogni cinque
+          minuti questi orari sono giusti entro una decina di minuti. Si salvano solo gli orari e il nome
+          della nave, non le posizioni.
+        </p>
+        <p>
+          Il ritardo è calcolato rispetto all&apos;orario abituale della rotta, non a quello del singolo
+          biglietto, e non è un dato della compagnia. Un arrivo entro 15 minuti dall&apos;orario conta
+          come puntuale.
+        </p>
+      </section>
+
+      <section>
         <h2>Mare qui</h2>
         <p>
           La pagina <a href="/mare">Mare qui</a> mostra onda e vento nelle prossime 48 ore in un punto
