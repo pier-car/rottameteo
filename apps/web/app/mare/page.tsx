@@ -16,13 +16,12 @@ export const metadata: Metadata = {
 export default function MarePage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-5 pb-10 pt-8 sm:pt-14">
-      <p className="text-sm font-medium text-accent">Per chi va in barca</p>
-      <h1 className="font-display mt-3 text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">
-        Com&apos;è il mare dove sei.
+      <p className="eyebrow">Mare qui</p>
+      <h1 className="font-display mt-3 text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
+        Il mare dove sei
       </h1>
       <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-ink-muted">
-        Scegli un porto o usa la tua posizione: vedi onda e vento nelle prossime 48 ore e la finestra più tranquilla per
-        uscire. Gratis, senza registrazione.
+        Scegli un porto o usa la tua posizione per vedere le onde e il vento delle prossime 48 ore.
       </p>
 
       <MareQui />
@@ -31,7 +30,7 @@ export default function MarePage() {
         <p>
           Previsione di un modello numerico, con celle di qualche chilometro: sottocosta, nelle bocche e vicino ai
           promontori onda e vento reali possono essere diversi. Non sostituisce il bollettino ufficiale (per esempio quello
-          dell&apos;Aeronautica Militare) né il giudizio di chi comanda. In caso di dubbio non si esce.
+          dell&apos;Aeronautica Militare) né il giudizio di chi comanda.
         </p>
         <p className="mt-2">
           Dati: onde da Open-Meteo Marine, vento da Open-Meteo (

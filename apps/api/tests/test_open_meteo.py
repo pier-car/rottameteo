@@ -138,3 +138,19 @@ def test_validate_checkpoint_rejects_all_null_series():
     result = validate_checkpoint(weather)
     assert result.is_valid is False
     assert "wave_height" in result.all_null_series
+
+
+def test_offshore_sampling_preserves_the_ship_position_and_has_a_bounded_offset():
+    from app.geo import haversine_km
+    from app.seed_data import CORRIDORS
+    from app.sources.open_meteo import marine_point
+
+    berth = CORRIDORS["porto-torres-genova"][0]
+    assert (berth.lat, berth.lon) == (40.87, 8.4)
+    for route in CORRIDORS.values():
+        for i, cp in enumerate(route):
+            sample = marine_point(cp.name, cp.lat, cp.lon)
+            offset = haversine_km(cp.lat, cp.lon, sample.lat, sample.lon)
+            assert offset <= 3.5
+            if i > 0:
+                assert offset == 0

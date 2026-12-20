@@ -18,30 +18,11 @@
       "durata_min": 660,
       "valido_dal": null,
       "valido_al": null,
-      "fonte": "indicazione del titolare del sito (orario abituale), confermata dalle partenze reali osservate via AIS tra il 30 novembre e il 5 dicembre 2026 (20:47-20:49); da confrontare con la tabella ufficiale della compagnia"
-    },
-    {
-      "rotta": "porto-torres-genova",
-      "compagnia": "Moby",
-      "nave": null,
-      "giorni": [
-        0,
-        1,
-        2,
-        3,
-        4,
-        5,
-        6
-      ],
-      "partenza": "20:30",
-      "durata_min": 660,
-      "valido_dal": null,
-      "valido_al": null,
-      "fonte": "indicazione del titolare del sito (orario abituale), confermata dalle partenze reali osservate via AIS tra il 30 novembre e il 5 dicembre 2026 (20:47-20:49); da confrontare con la tabella ufficiale della compagnia"
+      "fonte": "https://www.tirrenia.it/traghetti-sardegna/genova-porto-torres/ — consultato il 20/12/2026. Orario notturno abituale nei due sensi, 20:30, 11 ore. La singola corsa va verificata con la compagnia."
     },
     {
       "rotta": "genova-porto-torres",
-      "compagnia": "Tirrenia / Moby",
+      "compagnia": "Tirrenia",
       "nave": null,
       "giorni": [
         0,
@@ -56,7 +37,7 @@
       "durata_min": 660,
       "valido_dal": null,
       "valido_al": null,
-      "fonte": "indicazione del titolare del sito (orario abituale), confermata dalle partenze reali osservate via AIS tra il 30 novembre e il 5 dicembre 2026 (20:29-20:43); da confrontare con la tabella ufficiale della compagnia"
+      "fonte": "https://www.tirrenia.it/traghetti-sardegna/genova-porto-torres/ — consultato il 20/12/2026. Orario notturno abituale nei due sensi, 20:30, 11 ore. La singola corsa va verificata con la compagnia."
     }
   ]
 }

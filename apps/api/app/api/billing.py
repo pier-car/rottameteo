@@ -1,6 +1,6 @@
 """Stripe in modalità sandbox (ARCHITECTURE.md §9, §11): nessun pagamento vero finché
 STRIPE_SECRET_KEY è una chiave `sk_test_...` e nessun piano è attivato manualmente.
-Il codice non distingue test/live: è la chiave in `STRIPE_SECRET_KEY` a deciderlo.
+Il checkout di prova accetta solo chiavi sandbox.
 """
 
 from __future__ import annotations
@@ -26,6 +26,9 @@ async def create_checkout_session(
     settings = get_settings()
     if not settings.stripe_secret_key or not settings.stripe_price_pro:
         raise HTTPException(status_code=503, detail="Stripe non configurato")
+
+    if not settings.stripe_secret_key.startswith(("sk_test_", "rk_test_")):
+        raise HTTPException(status_code=503, detail="checkout disponibile solo in modalità test")
 
     user_row = await session.execute(
         text('SELECT email FROM "user" WHERE id = :id'), {"id": user_id}

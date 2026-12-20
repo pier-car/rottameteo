@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const route = await loadInfo(slug);
   if (!route) return {};
-  const title = `Meteo traghetto ${route.origin} ${route.destination}: com'è il mare stasera`;
+  const title = `Meteo traghetto ${route.origin} ${route.destination}: onde, vento e comfort`;
   const description = `Previsione del mare per i traghetti ${route.origin} – ${route.destination}${route.companies.length ? ` (${route.companies.join(", ")})` : ""}: onda e vento ora per ora lungo la rotta, per ogni partenza dei prossimi giorni.`;
   const url = absoluteUrl(`/rotte/${route.slug}`);
   return {
@@ -62,7 +62,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
     return (
       <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-12">
         <h1 className="font-display text-3xl font-semibold">Previsioni in aggiornamento</h1>
-        <p className="mt-3 text-ink-muted">I dati di questa rotta tornano disponibili fra pochi minuti.</p>
+        <p className="mt-3 text-ink-muted">Non riusciamo a caricare questa rotta. Riprova più tardi o consulta <Link className="underline" href="/mare">Mare qui</Link>.</p>
       </main>
     );
   }
@@ -94,6 +94,9 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
       license: "https://creativecommons.org/licenses/by/4.0/",
       creator: { "@id": ORGANIZATION_ID },
       ...(updated_at && { dateModified: updated_at }),
+      ...(sailings.length && horizon_end && {
+        temporalCoverage: `${sailings[0].crossing.departure}/${[sailings.at(-1)!.crossing.arrival, horizon_end].sort()[0]}`,
+      }),
       spatialCoverage: {
         "@type": "Place",
         name: `Rotta ${route.name}`,
@@ -112,8 +115,8 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 sm:py-10">
-      {jsonLd.map((j, i) => (
-        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(j) }} />
+      {jsonLd.filter(j => j["@type"] !== "Dataset" || sailings.some(s => s.crossing.complete)).map((j, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(j).replace(/</g, "\\u003c") }} />
       ))}
 
       <nav aria-label="Percorso" className="text-sm text-ink-muted">
@@ -129,8 +132,9 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
 
       <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div>
-          <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-            Meteo traghetto {route.origin} → {route.destination}
+          <p className="eyebrow mb-2 mt-4">Meteo traghetto</p>
+          <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">
+            {route.origin} → {route.destination}
           </h1>
           <p className="tabular mt-1.5 text-sm text-ink-muted">
             {Math.round(route.distance_nm)} miglia · circa {fmtDuration(route.duration_min)}
@@ -138,17 +142,11 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
             {ships.length > 0 && <> · navi: {ships.join(", ")}</>}
           </p>
         </div>
-        {route.opposite_slug && (
-          <Link
-            href={`/rotte/${route.opposite_slug}`}
-            className="inline-flex items-center gap-2 rounded-full border border-border-strong px-3.5 py-1.5 text-sm hover:border-accent"
-          >
-            <span aria-hidden>⇄</span> {route.opposite_name}
-          </Link>
-        )}
       </div>
 
       <RouteView
+        key={route.slug}
+        generated={forecast.generated}
         route={routeMeta}
         sailings={sailings}
         geometry={mapGeometry(checkpoints)}
@@ -170,7 +168,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
             al largo della Corsica, non quello in porto alla partenza.
           </p>
           <p>
-            Il verdetto è quello del tratto più mosso. Conta l&apos;altezza dell&apos;onda, ma anche quanto è ripida e
+            Il livello di comfort è quello del punto meno confortevole. Conta l&apos;altezza dell&apos;onda, ma anche quanto è ripida e
             da che lato colpisce la nave: un&apos;onda al traverso fa rollare più di una di poppa. Il{" "}
             <Link href="/glossario#comfort" className="underline underline-offset-2">
               glossario
@@ -257,14 +255,14 @@ function Faq({ route, observed }: { route: RouteForecast["route"]; observed: Pun
           <dt className="font-medium">Il traghetto parte anche con il mare mosso?</dt>
           <dd className="mt-1 text-ink-muted">
             Lo decidono la compagnia e il comandante, non questo sito. Con una previsione &quot;Da evitare&quot; o
-            &quot;Sconsigliata&quot; conviene controllare gli avvisi della compagnia prima di partire.
+            &quot;Impegnativa&quot; conviene controllare gli avvisi della compagnia prima di partire.
           </dd>
         </div>
         <div>
           <dt className="font-medium">Posso vedere dov&apos;è la nave?</dt>
           <dd className="mt-1 text-ink-muted">
-            Quando la nave è in mare, la pagina mostra la sua posizione dai segnali AIS, l&apos;arrivo stimato e il
-            ritardo rispetto all&apos;orario. Dal telefono puoi anche installare il sito sulla schermata Home: se a bordo
+            Quando è disponibile un segnale AIS, puoi vedere la posizione della nave, l&apos;arrivo stimato e il
+            ritardo rispetto all&apos;orario abituale. Dal telefono puoi anche installare il sito sulla schermata Home: se a bordo
             manca il segnale, si riapre con l&apos;ultima previsione scaricata.
           </dd>
         </div>

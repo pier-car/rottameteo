@@ -137,3 +137,28 @@ def test_missing_checkpoint_series_means_no_verdict_for_that_leg():
     result = evaluate_crossing(cps, series, DEPARTURE, 660)
     assert not result["complete"]
     assert "comfort_level" not in result["legs"][1]
+
+
+def test_interpolates_directions_across_north_and_includes_arrival():
+    cps = orient_checkpoints(_rows(), "forward")
+    series = _series(cps)
+    for field in ("wave_direction", "wind_direction_10m"):
+        series[1][2][field], series[1][3][field] = 350, 10
+    for row in series[4]:
+        row["wave_height"] = 4
+    res = evaluate_crossing(cps, series, DEPARTURE + timedelta(minutes=30), 660)
+    assert res["legs"][0]["wave_direction"] == 0
+    assert res["legs"][0]["wind_direction"] == 0
+    assert res["worst_leg"]["seq"] == 3
+    assert res["complete"]
+
+
+def test_missing_hour_or_zero_period_does_not_create_a_verdict():
+    cps = orient_checkpoints(_rows(), "forward")
+    series = _series(cps)
+    del series[1][2]
+    series[4][13]["wave_peak_period"] = 0
+    res = evaluate_crossing(cps, series, DEPARTURE, 660)
+    assert not res["complete"]
+    assert res["legs"][0]["wave_height"] is None
+    assert "comfort_level" not in res["legs"][-1]

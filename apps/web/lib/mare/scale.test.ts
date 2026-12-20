@@ -51,3 +51,11 @@ test("finestra di mare calmo: la più lunga sotto i limiti", () => {
   assert.equal(bestWindow(hours.map((h) => ({ ...h, hs: 2 })), media), null);
   assert.equal(bestWindow(hours.map((h) => ({ ...h, hs: null })), media), null, "senza dati d'onda niente finestra");
 });
+
+test("una raffica mancante o un buco nella serie spezza l’intervallo", () => {
+  const profile = BOAT_PROFILES[1];
+  const sample = [hour(0, 0.4, 8), hour(1, 0.5, 9), hour(3, 0.3, 7)];
+  assert.equal(bestWindow(sample, profile), null);
+  sample[2] = { ...hour(2, 0.2, 8), gust: null };
+  assert.equal(bestWindow(sample, profile), null);
+});

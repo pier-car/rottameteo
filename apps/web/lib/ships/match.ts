@@ -129,6 +129,7 @@ export function shipsOnRoute(
     if (!f.geometry || (p.kind && p.kind !== "vessel")) continue;
     if (p.type != null && (p.type < 60 || p.type > 69)) continue;
     const [lon, lat] = f.geometry.coordinates;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
     const dest = normalizeDestination(p.destination);
     const toDest = destinationMatches(dest, route.destination);
     // Una destinazione diversa esclude la nave (crociere, altre linee).
@@ -136,6 +137,7 @@ export function shipsOnRoute(
 
     const proj = line.project(lat, lon);
     const seenMs = Date.parse(p.seen);
+    if (!Number.isFinite(seenMs) || seenMs > nowMs + 60_000) continue;
     const ageMin = Math.max(0, (nowMs - seenMs) / 60_000);
     const sog = p.sog ?? null;
     const cog = p.cog ?? null;

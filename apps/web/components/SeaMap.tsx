@@ -1,6 +1,6 @@
 "use client";
 
-import { comfortColor } from "@/lib/comfort";
+import { mapColor } from "@/lib/comfort";
 import type { Leg } from "@/lib/forecast/types";
 import { fmtTime } from "@/lib/format";
 import type { MercatorParams } from "@/lib/map/mercator";
@@ -55,22 +55,22 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
   const minY = Math.max(0, Math.min(...ys) - pad);
   const maxY = Math.min(height, Math.max(...ys) + pad);
   const h = maxY - minY;
-  const w = Math.min(width, h * 0.78);
+  const w = h * 0.8;
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2 + 22;
   const minX = Math.max(0, Math.min(width - w, cx - w / 2));
   const viewBox = `${minX} ${minY} ${w} ${h}`;
   const last = points.length - 1;
   const color = (i: number) => {
     const level = legs?.[i]?.comfort_level;
-    return level == null ? UNKNOWN : comfortColor(level);
+    return level == null ? UNKNOWN : mapColor(level);
   };
 
   return (
     <svg
       viewBox={viewBox}
-      className="block h-full w-full"
-      preserveAspectRatio="xMidYMid slice"
-      role="img"
+      className="block h-full w-full bg-[#081520]"
+      preserveAspectRatio="xMidYMid meet"
+      role={onSelect ? "group" : "img"}
       aria-label={`Carta della rotta da ${origin} a ${destination}`}
     >
       <defs>
@@ -88,14 +88,14 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
           <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#15293b" strokeWidth={0.6} strokeDasharray="2 4" />
         </g>
       ))}
-      <path d={land} fill="#22374a" stroke="#4a6a85" strokeWidth={0.9} strokeLinejoin="round" />
+      <path d={land} fill="#24485b" stroke="#4a6a85" strokeWidth={0.9} strokeLinejoin="round" />
       {labels.map((l) => (
         <text
           key={l.name}
           x={l.x}
           y={l.y}
           textAnchor="middle"
-          fill={l.kind === "land" ? "#7f98ab" : "#3d6886"}
+          fill={l.kind === "land" ? "#b4c9d4" : "#80aac0"}
           fontSize={l.kind === "land" ? 11 : 9.5}
           fontStyle={l.kind === "sea" ? "italic" : undefined}
           letterSpacing={l.kind === "land" ? 2 : 0.5}
@@ -153,6 +153,14 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
             onClick={onSelect ? () => onSelect(i) : undefined}
             style={{ cursor: onSelect ? "pointer" : undefined }}
             role={onSelect ? "button" : undefined}
+            tabIndex={onSelect ? 0 : undefined}
+            aria-pressed={onSelect ? isSel : undefined}
+            onKeyDown={e => {
+              if (onSelect && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                onSelect(i);
+              }
+            }}
             aria-label={label}
           >
             <circle cx={p[0]} cy={p[1]} r={14} fill="transparent" />
@@ -173,7 +181,7 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
       <PortLabel x={points[last][0]} y={points[last][1]} name={destination} />
 
       {vessels.map((v) => (
-        <g key={v.key}>
+        <g key={v.key} pointerEvents="none">
           {v.trail.length > 1 && (
             <polyline
               points={v.trail.map((p) => p.join(",")).join(" ")}
@@ -221,7 +229,7 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
       ))}
 
       {ship && (
-        <g transform={`translate(${ship.x} ${ship.y})`}>
+        <g pointerEvents="none" transform={`translate(${ship.x} ${ship.y})`}>
           {ship.live && (
             <circle r={8} fill="#6cc1d6" className="ping" opacity={0.6} />
           )}
@@ -237,6 +245,7 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
 function PortLabel({ x, y, name }: { x: number; y: number; name: string }) {
   return (
     <text
+      pointerEvents="none"
       x={x + 11}
       y={y + 4}
       fill="#e9f0f3"

@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { Icon } from "@/components/Icons";
 import { credits as parseCredits } from "@/components/forecast/LiveShips";
 import { comfortColor } from "@/lib/comfort";
 import { douglasGrade, douglasLabel } from "@/lib/forecast/comfort";
-import { compass, dayKey, fmt0, fmt1, fmtDay, fmtTime } from "@/lib/format";
+import { compass, dayKey, fmt0, fmt1, fmtDay, fmtDayTime, fmtTime } from "@/lib/format";
 import { ALL_PLACES, PLACE_GROUPS } from "@/lib/mare/places";
-import { beaufort, BOAT_PROFILES, bestWindow, seaLevel } from "@/lib/mare/scale";
+import { beaufort, BOAT_PROFILES, bestWindow, seaLevel, snap, withinLimits } from "@/lib/mare/scale";
 import type { MareResponse } from "@/lib/server/mare";
 
 type Where =
@@ -31,7 +32,7 @@ function coords(w: Where): { lat: number; lon: number } {
     const p = ALL_PLACES.find((x) => x.id === w.id) ?? ALL_PLACES[0];
     return { lat: p.lat, lon: p.lon };
   }
-  return { lat: w.lat, lon: w.lon };
+  return { lat: snap(w.lat), lon: snap(w.lon) };
 }
 
 function whereLabel(w: Where): string {
@@ -69,12 +70,13 @@ export default function MareQui() {
   // Ultima scelta (porto, tipo di barca, MMSI) dal telefono: al ritorno si riparte da lì.
   const raw = useSyncExternalStore(
     subscribeStore,
-    () => localStorage.getItem(STORE),
+    () => { try { return localStorage.getItem(STORE); } catch { return null; } },
     () => null,
   );
   const saved = useMemo<Saved>(() => {
     try {
-      return raw ? (JSON.parse(raw) as Saved) : {};
+      const value = raw && JSON.parse(raw);
+      return value && typeof value === "object" ? value : {};
     } catch {
       return {};
     }
@@ -86,8 +88,10 @@ export default function MareQui() {
     (saved.placeId && ALL_PLACES.some((p) => p.id === saved.placeId)
       ? { kind: "place", id: saved.placeId }
       : { kind: "place", id: "porto-torres" });
-  const setWhere = setPicked;
-  const boatId = BOAT_PROFILES.some((b) => b.id === saved.boatId) ? (saved.boatId as string) : "media";
+  const request = useRef(0);
+  const [pickedProfile, setProfile] = useState<string | null>(null);
+  const [attempt, retry] = useState(0);
+  const boatId = pickedProfile ?? saved.boatId ?? "media";
   const [typedMmsi, setMmsi] = useState<string | null>(null);
   const mmsi = typedMmsi ?? saved.mmsi ?? "";
 
@@ -97,26 +101,41 @@ export default function MareQui() {
   const [credits, setCredits] = useState<string[]>([]);
 
   const { lat, lon } = coords(where);
-  const key = `${lat},${lon}`;
+  const key = `${lat},${lon},${attempt}`;
+  function setWhere(next: Where) {
+    request.current++;
+    setBoatBusy(false);
+    setNote(null);
+    setPicked(next);
+  }
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) retry(n => n + 1); };
+    const timer = setInterval(refresh, 15 * 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, []);
   useEffect(() => {
     const ctrl = new AbortController();
     fetch(`/api/mare?lat=${lat}&lon=${lon}`, { signal: ctrl.signal })
       .then((r) => (r.ok ? (r.json() as Promise<MareResponse>) : Promise.reject(new Error(String(r.status)))))
-      .then((d) => setResult({ key: `${lat},${lon}`, data: d }))
+      .then((d) => !ctrl.signal.aborted && setResult({ key, data: d }))
       .catch((e) => {
-        if (e.name !== "AbortError") setResult({ key: `${lat},${lon}`, data: null });
+        if (e.name !== "AbortError") setResult({ key, data: null });
       });
     return () => ctrl.abort();
-  }, [lat, lon]);
-  const data = result.data;
+  }, [key, lat, lon]);
+  const data = result.key === key ? result.data : null;
   const state: "idle" | "loading" | "error" = result.key === key ? (data ? "idle" : "error") : "loading";
 
   const locate = () => {
     setNote(null);
     if (!navigator.geolocation) return setNote("Il telefono non fornisce la posizione: scegli un porto dall'elenco.");
+    const token = ++request.current;
+    setBoatBusy(false);
+    setNote("Cerco la posizione…");
     navigator.geolocation.getCurrentPosition(
-      (p) => setWhere({ kind: "gps", lat: p.coords.latitude, lon: p.coords.longitude }),
-      () => setNote("Posizione non concessa: scegli un porto dall'elenco."),
+      (p) => token === request.current && setWhere({ kind: "gps", lat: p.coords.latitude, lon: p.coords.longitude }),
+      () => token === request.current && setNote("Posizione non disponibile: scegli un porto dall'elenco."),
       { enableHighAccuracy: false, timeout: 15_000, maximumAge: 300_000 },
     );
   };
@@ -125,11 +144,14 @@ export default function MareQui() {
     setNote(null);
     const id = mmsi.replace(/\s/g, "");
     if (!/^\d{9}$/.test(id)) return setNote("L'MMSI ha 9 cifre (lo trovi sulla radio VHF/DSC o sul certificato di stazione).");
+    const token = ++request.current;
     setBoatBusy(true);
     try {
       const r = await fetch(`/api/barca?mmsi=${id}`);
       const d = (await r.json()) as BoatFound | { found: false };
-      if (!r.ok || !d.found) {
+      if (token !== request.current) return;
+      if (!r.ok) throw new Error("AIS non disponibile");
+      if (!d.found) {
         setNote(
           "Nessun segnale AIS recente da questa barca. I ricevitori a terra non coprono tutto il mare, e la barca deve avere l'AIS acceso: usa l'elenco dei porti o la tua posizione.",
         );
@@ -139,9 +161,9 @@ export default function MareQui() {
         save({ mmsi: id });
       }
     } catch {
-      setNote("Ricerca non riuscita: riprova fra poco.");
+      if (token === request.current) setNote("Servizio AIS non disponibile. Riprova fra poco.");
     } finally {
-      setBoatBusy(false);
+      if (token === request.current) setBoatBusy(false);
     }
   };
 
@@ -184,6 +206,7 @@ export default function MareQui() {
             <select
               value={boatId}
               onChange={(e) => {
+                setProfile(e.target.value);
                 save({ boatId: e.target.value });
               }}
               className="mt-1 block w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-ink"
@@ -201,9 +224,9 @@ export default function MareQui() {
           <button
             type="button"
             onClick={locate}
-            className="rounded-lg border border-border-strong px-4 py-2.5 text-sm font-medium hover:bg-surface"
+            className="rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white"
           >
-            Usa la mia posizione
+            <span className="inline-flex items-center gap-2"><Icon name="locate" size={17} /> Usa la mia posizione</span>
           </button>
           <span className="text-xs text-ink-muted">
             La posizione resta sul tuo telefono: al server arriva solo un punto arrotondato a qualche km.
@@ -244,7 +267,7 @@ export default function MareQui() {
       </section>
 
       {state === "error" && !data && (
-        <p className="panel mt-5 p-5 text-ink-muted">Previsione non disponibile in questo momento: riprova fra poco.</p>
+        <p className="panel mt-5 p-5 text-ink-muted">Previsione non disponibile per questo punto. <button className="action" onClick={() => retry(n => n + 1)}>Riprova</button></p>
       )}
       {state === "loading" && !data && <p className="mt-5 text-ink-muted">Carico la previsione…</p>}
 
@@ -252,27 +275,29 @@ export default function MareQui() {
         <div className={state === "loading" ? "opacity-60 transition-opacity" : "transition-opacity"}>
           <section aria-labelledby="adesso" className="panel mt-5 p-5 sm:p-6">
             <h2 id="adesso" className="text-lg font-semibold tracking-tight">
-              Mare adesso, {whereLabel(where)}
+              Previsione {whereLabel(where)}
             </h2>
+            <p className="mt-1 text-sm text-ink-muted">Ora di riferimento · {fmtDayTime(now.t)} (Italia)</p>
             {where.kind === "boat" && (
               <p className="mt-1 text-xs text-ink-muted">
-                Ultima posizione AIS della barca alle {fmtTime(where.seen)}.
+                Ultima posizione AIS della barca del {fmtDayTime(where.seen)}.
                 {credits.length > 0 && <> Dati AIS: {parseCredits(credits).map((c) => c.name).join(", ")}.</>}
               </p>
             )}
             {!data.has_waves ? (
               <p className="mt-3 text-sm text-ink-muted">
-                Il modello d&apos;onda non copre questo punto (è a terra o troppo dentro un golfo stretto). Il vento qui sotto
-                resta valido.
+                Dati delle onde non disponibili in questo punto.
               </p>
             ) : (
               data.distance_km != null &&
-              data.distance_km >= 15 && (
+              data.distance_km >= 1 && (
                 <p className="mt-1 text-xs text-ink-muted">
                   Onde del punto in mare più vicino, a circa {data.distance_km} km.
                 </p>
               )
             )}
+            {now.wind == null && <p className="mt-2 text-sm text-ink-muted">Vento non disponibile per quest’ora.</p>}
+            {now.hs == null && data.has_waves && <p className="mt-2 text-sm text-ink-muted">Onde non disponibili per quest’ora.</p>}
             <dl className="mt-4 grid gap-4 sm:grid-cols-2">
               {now.hs != null && (
                 <div>
@@ -312,25 +337,27 @@ export default function MareQui() {
 
           <section aria-labelledby="finestra" className="panel mt-5 p-5 sm:p-6">
             <h2 id="finestra" className="text-lg font-semibold tracking-tight">
-              Quando si esce
+              Intervallo entro le soglie
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
               Per {profile.label.toLowerCase()}: onda fino a {fmt1(profile.maxHs)} m e raffiche fino a {profile.maxWind} nodi.
-              Sono limiti indicativi: decidi tu, in base a barca ed equipaggio.
+              Sono soglie indicative di comfort. Verifica gli avvisi ufficiali e valuta barca ed equipaggio.
             </p>
             {window ? (
               <p className="mt-3 text-lg">
                 <span className="font-semibold">
-                  {fmtDay(window.from)}, dalle {fmtTime(window.from)} alle {fmtTime(new Date(Date.parse(window.to) + 3_600_000).toISOString())}
+                  {fmtDayTime(window.from)} – {fmtDayTime(new Date(Date.parse(window.to) + 3_600_000).toISOString())}
                 </span>
                 <span className="block text-sm text-ink-muted">
-                  {window.hours} ore di mare tranquillo (onda al massimo {fmt1(window.maxHs)} m, raffiche al massimo{" "}
+                  {window.hours} ore consecutive entro le soglie (onda al massimo {fmt1(window.maxHs)} m, raffiche al massimo{" "}
                   {fmt0(window.maxWind)} nodi).
                 </span>
               </p>
             ) : (
               <p className="mt-3 text-lg font-semibold">
-                Nelle prossime 48 ore non c&apos;è una finestra tranquilla di almeno 3 ore con questi limiti.
+                {data.hours.some(h => withinLimits(h, profile) == null)
+                  ? "Dati incompleti. Non risultano tre ore consecutive con tutti i valori entro le soglie."
+                  : "Nelle prossime 48 ore non risultano tre ore consecutive entro le soglie."}
               </p>
             )}
           </section>
@@ -348,9 +375,13 @@ export default function MareQui() {
 }
 
 function HourTable({ hours, profile }: { hours: MareResponse["hours"]; profile: (typeof BOAT_PROFILES)[number] }) {
-  const rows = hours.filter((_, i) => i % 3 === 0);
+  const [hourly, setHourly] = useState(true);
+  const rows = hourly ? hours : hours.filter((_, i) => i % 3 === 0);
   return (
     <div className="mt-4 overflow-x-auto">
+      <button className="action mb-4" onClick={() => setHourly(!hourly)}>
+        {hourly ? "Mostra ogni 3 ore" : "Mostra tutte le ore"}
+      </button>
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-ink-muted">
           <tr>
@@ -362,15 +393,14 @@ function HourTable({ hours, profile }: { hours: MareResponse["hours"]; profile: 
         <tbody>
           {rows.map((h, i) => {
             const head = i === 0 || dayKey(rows[i - 1].t) !== dayKey(h.t);
-            const ok =
-              h.hs != null && h.hs <= profile.maxHs && (h.gust ?? h.wind ?? Infinity) <= profile.maxWind;
+            const ok = withinLimits(h, profile);
             return (
               <FragmentRow key={h.t} head={head} label={fmtDay(h.t)}>
                 <td className="py-2 pr-3 align-top">
                   <span className="tabular">{fmtTime(h.t)}</span>
                   {h.hs != null && (
                     <span className={`block text-xs ${ok ? "text-status-good" : "text-ink-muted"}`}>
-                      {ok ? "si esce" : "meglio no"}
+                      {ok == null ? "dati parziali" : ok ? "entro soglia" : "oltre soglia"}
                     </span>
                   )}
                 </td>

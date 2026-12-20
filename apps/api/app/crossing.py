@@ -19,7 +19,7 @@ from app.comfort import (
     effective_wave_height,
     relative_angle,
 )
-from app.sailing import CheckpointGeometry, build_crossing_timeline, interpolate_series
+from app.sailing import CheckpointGeometry, build_crossing_timeline
 
 KMH_PER_KNOT = 1.852
 
@@ -91,12 +91,27 @@ def orient_checkpoints(
 def _interp(rows: Sequence[Mapping[str, Any]], field: str, eta: datetime) -> float | None:
     if not rows:
         return None
-    if eta < rows[0]["valid_time"] - MAX_EDGE_GAP or eta > rows[-1]["valid_time"] + MAX_EDGE_GAP:
+    # Same hourly coverage and direction convention as the public website.
+    left = right = None
+    for row in rows:
+        if row["valid_time"] <= eta:
+            left = row
+        if row["valid_time"] >= eta:
+            right = row
+            break
+    if left is None or right is None or left is right:
+        edge = left or right
+        if edge is None or abs(edge["valid_time"] - eta) > MAX_EDGE_GAP:
+            return None
+        return float(edge[field]) if edge.get(field) is not None else None
+    span = right["valid_time"] - left["valid_time"]
+    if span > MAX_EDGE_GAP or left.get(field) is None or right.get(field) is None:
         return None
-    pairs = [(r["valid_time"], r[field]) for r in rows if r.get(field) is not None]
-    if not pairs:
-        return None
-    return interpolate_series(pairs, eta)
+    a, b = float(left[field]), float(right[field])
+    fraction = (eta - left["valid_time"]) / span
+    if field in {"wave_direction", "wind_direction_10m"}:
+        return (a + ((b - a + 180) % 360 - 180) * fraction) % 360
+    return a + (b - a) * fraction
 
 
 def _nearest(rows: Sequence[Mapping[str, Any]], eta: datetime) -> Mapping[str, Any] | None:
@@ -126,6 +141,7 @@ def evaluate_crossing(
 
     legs: list[dict[str, Any]] = []
     worst: dict[str, Any] | None = None
+    highest = -1.0
     lowest_confidence: tuple[str, str] | None = None
 
     for crossing in timeline:
@@ -133,6 +149,9 @@ def evaluate_crossing(
         rows = series_by_checkpoint.get(cp.source_id, [])
         values = {field: _interp(rows, field, crossing.eta) for field in _INTERPOLATED}
 
+        heading = crossing.true_heading_deg
+        if heading is None:
+            heading = timeline[-2].true_heading_deg
         leg: dict[str, Any] = {
             "seq": crossing.seq,
             "name": crossing.name,
@@ -141,7 +160,7 @@ def evaluate_crossing(
             "is_approximate": cp.is_approximate,
             "cumulative_nm": crossing.cumulative_nm,
             "eta": crossing.eta.isoformat(),
-            "true_heading_deg": crossing.true_heading_deg,
+            "true_heading_deg": heading,
             "wave_height": values["wave_height"],
             "wave_height_min": values["wave_height_min"],
             "wave_height_max": values["wave_height_max"],
@@ -170,24 +189,29 @@ def evaluate_crossing(
 
         tp = values["wave_peak_period"]
         wave_dir = values["wave_direction"]
-        heading = crossing.true_heading_deg
-        if hs is not None and tp is not None and wave_dir is not None and heading is not None:
+        if (
+            hs is not None
+            and tp is not None
+            and tp > 0
+            and wave_dir is not None
+            and heading is not None
+        ):
             theta = relative_angle(wave_dir, heading)
             hs_eff = effective_wave_height(max(hs, 0.0), tp, theta)
             level = comfort_level(hs_eff)
             leg["comfort_level"] = level
             leg["comfort_label"] = comfort_label(level)
             leg["hs_eff"] = round(hs_eff, 2)
-            if worst is None or hs_eff > worst["hs_eff"]:
+            if hs_eff > highest:
+                highest = hs_eff
                 worst = leg
         legs.append(leg)
 
-    complete = all("comfort_level" in leg for leg in legs[:-1])
+    complete = all("comfort_level" in leg for leg in legs)
     return {
         "legs": legs,
         "worst_leg": worst,
-        # The last checkpoint has no outgoing heading, so it never gets a verdict of its
-        # own; every other checkpoint must have one for the crossing to count as covered.
+        # At arrival we use the incoming leg, as on the public web page.
         "complete": complete,
         "confidence": lowest_confidence[0] if lowest_confidence else None,
         "confidence_reason": lowest_confidence[1] if lowest_confidence else None,

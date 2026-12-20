@@ -31,7 +31,7 @@ from app.ensemble import (
 )
 from app.jobs.healthchecks import ping_failure, ping_success
 from app.sources import cmems
-from app.sources.open_meteo import OpenMeteoRequestPoint, fetch_marine, fetch_wind
+from app.sources.open_meteo import OpenMeteoRequestPoint, fetch_marine, fetch_wind, marine_point
 from app.validation import (
     check_all_null,
     check_component_not_exceeding_total,
@@ -278,7 +278,7 @@ async def _fetch_sst(
     I modelli d'onda (ecmwf_wam, meteofrance_wave, dwd_ewam) non la forniscono: chiesta
     insieme a loro tornava sempre vuota, ed è per questo che il sito mostrava "— °C".
     """
-    points = [OpenMeteoRequestPoint(str(cp["id"]), cp["lat"], cp["lon"]) for cp in checkpoints]
+    points = [marine_point(str(cp["id"]), cp["lat"], cp["lon"]) for cp in checkpoints]
     served = await fetch_marine(client, points, ["sea_surface_temperature"])
     out: dict[int, dict[datetime, float | None]] = {}
     for cp, w in zip(checkpoints, served, strict=True):
@@ -295,9 +295,10 @@ async def _fetch_open_meteo_model(
     sst: dict[int, dict[datetime, float | None]] | None = None,
 ) -> dict[int, dict[datetime, dict]]:
     """Ritorna {checkpoint_id: {valid_time: {variabile: valore}}}."""
-    points = [OpenMeteoRequestPoint(str(cp["id"]), cp["lat"], cp["lon"]) for cp in checkpoints]
+    points = [marine_point(str(cp["id"]), cp["lat"], cp["lon"]) for cp in checkpoints]
     weather = await fetch_marine(client, points, MARINE_HOURLY_VARS, models=[model])
-    wind = await fetch_wind(client, points)
+    wind_points = [OpenMeteoRequestPoint(str(cp["id"]), cp["lat"], cp["lon"]) for cp in checkpoints]
+    wind = await fetch_wind(client, wind_points)
 
     by_checkpoint: dict[int, dict[datetime, dict]] = {}
     for cp, w, wnd in zip(checkpoints, weather, wind, strict=True):

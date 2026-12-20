@@ -17,10 +17,10 @@ import httpx
 from sqlalchemy import text
 
 from app.db import session_scope
-from app.geo import haversine_nm
+from app.geo import haversine_km, haversine_nm
 from app.route_data import COMPANIES, CORRIDORS_META, PORTS
 from app.seed_data import CORRIDORS
-from app.sources.open_meteo import OpenMeteoRequestPoint, fetch_marine, validate_checkpoint
+from app.sources.open_meteo import fetch_marine, marine_point, validate_checkpoint
 
 PLANS = [
     # code, name, horizon_hours, max_routes, alerts, model_compare, api_access
@@ -132,7 +132,7 @@ async def validated_checkpoints(client: httpx.AsyncClient, corridor_slug: str) -
     e ritorna le righe pronte per l'INSERT, con cumulative_nm calcolata dalla
     geometria reale, non da una distanza pubblicata."""
     points = CORRIDORS[corridor_slug]
-    request_points = [OpenMeteoRequestPoint(p.name, p.lat, p.lon) for p in points]
+    request_points = [marine_point(p.name, p.lat, p.lon) for p in points]
     served = await fetch_marine(client, request_points, HOURLY_VARS, forecast_days=1)
 
     rows = []
@@ -142,6 +142,11 @@ async def validated_checkpoints(client: httpx.AsyncClient, corridor_slug: str) -
             prev = points[i - 1]
             cumulative += haversine_nm(prev.lat, prev.lon, point.lat, point.lon)
         v = validate_checkpoint(weather)
+        if not v.is_valid:
+            raise ValueError(f"Campione marino non valido per {point.name}: {v}")
+        # Per chi viaggia conta la distanza dal passaggio della nave alla cella,
+        # inclusa la distanza tra la rada e il riferimento offshore.
+        distance = haversine_km(point.lat, point.lon, weather.served_lat, weather.served_lon)
         rows.append(
             {
                 "seq": i,
@@ -151,8 +156,8 @@ async def validated_checkpoints(client: httpx.AsyncClient, corridor_slug: str) -
                 "cumulative_nm": round(cumulative, 1),
                 "served_lat": weather.served_lat,
                 "served_lon": weather.served_lon,
-                "snap_km": round(v.snap_km, 2),
-                "is_approximate": v.snap_km > 5.0,
+                "snap_km": round(distance, 2),
+                "is_approximate": distance > 5.0,
             }
         )
     return rows

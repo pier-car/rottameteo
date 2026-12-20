@@ -5,6 +5,7 @@ export interface Checkpoint {
   name: string;
   lat: number;
   lon: number;
+  approx_km?: number | null;
   /** Distanza dall'origine della rotta, nel verso in cui naviga la nave. */
   cumulative_nm: number;
 }
@@ -30,6 +31,7 @@ export interface Leg {
   name: string;
   lat: number;
   lon: number;
+  approx_km?: number | null;
   cumulative_nm: number;
   eta: string;
   heading: number;
@@ -84,6 +86,7 @@ export interface RouteInfo {
 }
 
 export interface RouteForecast {
+  generated: number;
   route: RouteInfo;
   sailings: Sailing[];
   /** Ultimo calcolo delle previsioni (ISO), null se non ce ne sono. */

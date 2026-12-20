@@ -22,6 +22,10 @@ export async function GET(request: Request) {
     const f = data.features.find((x) => x.geometry && String(x.properties.mmsi) === mmsi);
     if (!f?.geometry) return NextResponse.json({ found: false }, { headers: { "Cache-Control": "public, s-maxage=60" } });
     const p = f.properties;
+    if (typeof p.seen !== "string" || !Number.isFinite(Date.parse(p.seen)) ||
+        !f.geometry.coordinates.every(Number.isFinite)) {
+      return NextResponse.json({ found: false });
+    }
     return NextResponse.json(
       {
         found: true,
