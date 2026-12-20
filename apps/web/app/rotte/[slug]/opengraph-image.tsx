@@ -1,7 +1,8 @@
 import { ImageResponse } from "next/og";
 
-import { comfortColor } from "@/lib/comfort";
+import { mapColor } from "@/lib/comfort";
 import { getRouteForecast } from "@/lib/server/forecast";
+import { fmtDayTime } from "@/lib/format";
 import { worstLeg } from "@/lib/verdict";
 
 // Un'immagine per rotta: un link condiviso su WhatsApp mostra la traversata e il mare
@@ -28,7 +29,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
           flexDirection: "column",
           justifyContent: "space-between",
           padding: 72,
-          background: "#08121a",
+          background: "#062340",
           color: "#e7ecef",
         }}
       >
@@ -52,11 +53,11 @@ export default async function Image({ params }: { params: Promise<{ slug: string
                   width: 36,
                   height: 36,
                   borderRadius: 18,
-                  background: comfortColor(worst.comfort_level ?? 1),
+                  background: mapColor(worst.comfort_level ?? 1),
                   marginRight: 20,
                 }}
               />
-              <div style={{ display: "flex" }}>Prossima partenza: {worst.comfort_label?.toLowerCase()}</div>
+              <div style={{ display: "flex" }}>{next && fmtDayTime(next.crossing.departure)} · {worst.comfort_label?.toLowerCase()}</div>
             </>
           ) : (
             <div style={{ display: "flex", color: "#9fb0bb" }}>

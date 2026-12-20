@@ -5,12 +5,24 @@
 // Dati: Natural Earth 1:10m (pubblico dominio) via il pacchetto world-atlas.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { geoMercator, geoPath } from "d3-geo";
+import { geoArea, geoMercator, geoPath } from "d3-geo";
 import { feature } from "topojson-client";
 
 const require = createRequire(import.meta.url);
 const topo = JSON.parse(readFileSync(require.resolve("world-atlas/land-10m.json"), "utf8"));
 const land = feature(topo, topo.objects.land);
+
+// Alcuni minuscoli anelli con orientamento inverso coprono quasi l’intero
+// globo in d3 e colorano anche il mare dopo il ritaglio. Nessuna massa
+// terrestre di questo dataset occupa da sola più di un emisfero.
+for (const { geometry } of land.features) {
+  if (geometry.type !== "MultiPolygon") continue;
+  for (const coordinates of geometry.coordinates) {
+    if (geoArea({ type: "Polygon", coordinates }) > 2 * Math.PI) {
+      for (const ring of coordinates) ring.reverse();
+    }
+  }
+}
 
 const WIDTH = 520;
 const HEIGHT = 700;

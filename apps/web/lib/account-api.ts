@@ -1,58 +1,87 @@
-"use client";
+"use server";
 
-import { API_BASE_URL } from "@/lib/site";
+import { headers } from "next/headers";
+import { auth } from "@/lib/auth";
+import { db } from "@/lib/server/db";
+import { getBoard, PUBLIC_ROUTES } from "@/lib/server/forecast";
+import { crossingPath } from "@/lib/forecast/board";
+import { fmtDayTime } from "@/lib/format";
+
+async function userId() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) throw new Error("Sessione scaduta");
+  return session.user.id;
+}
 
 export interface AlertRule {
-  id: number;
+  id: string;
   route_slug: string;
   display_name: string;
-  departure_date: string | null;
-  departure_time: string | null;
-  threshold_douglas: number | null;
   threshold_comfort: number | null;
-  channel: "email" | "push";
   active: boolean;
-  last_fired_at: string | null;
-  created_at: string;
 }
 
-export interface NewAlertRule {
-  route_slug: string;
-  threshold_comfort: number;
-  channel: "email" | "push";
-}
-
-/** Chiamate autenticate dal browser: `credentials: "include"` manda il cookie
- * di sessione di Better Auth all'API cross-origin (CORS allow_credentials in
- * apps/api/app/main.py). */
-async function authedFetch(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${API_BASE_URL}${path}`, { ...init, credentials: "include" });
-}
-
-export async function listAlerts(): Promise<AlertRule[]> {
-  const res = await authedFetch("/api/v1/alert");
-  if (!res.ok) throw new Error("Impossibile caricare gli alert");
-  return res.json();
-}
-
-export async function createAlert(input: NewAlertRule): Promise<AlertRule> {
-  const res = await authedFetch("/api/v1/alert", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+// Le regole sono nello stesso Postgres delle sessioni. Per le letture non
+// inviamo il cookie ad altri host, neanche nelle anteprime Vercel.
+async function rules(id: string) {
+  const { rows } = await db().query<AlertRule>(
+    `SELECT a.id::text, r.slug AS route_slug, r.display_name, a.threshold_comfort, a.active
+     FROM alert_rule a JOIN route r ON a.route_id = r.id
+     WHERE a.user_id = $1 AND r.slug = ANY($2) ORDER BY a.created_at DESC`,
+    [id, PUBLIC_ROUTES],
+  );
+  const board = rows.length ? await getBoard() : null;
+  return rows.map(rule => {
+    const route = board?.routes.find(r => r.slug === rule.route_slug);
+    const future = route?.trips.filter(t => Date.parse(t.departure) > (board?.generated ?? 0)) ?? [];
+    const trip = future.find(t => t.level != null && rule.threshold_comfort != null && t.level >= rule.threshold_comfort);
+    const message = !rule.active ? "Sospeso" : !rule.threshold_comfort ? "Regola senza soglia di comfort" :
+      trip ? `${fmtDayTime(trip.departure)} · ${trip.label}` :
+      future.some(t => t.level != null) ? "Soglia non raggiunta nelle previsioni complete" : "Dati insufficienti";
+    return { ...rule, message, href: crossingPath(rule.route_slug, trip?.departure) };
   });
-  if (!res.ok) throw new Error("Impossibile creare l'alert");
-  return res.json();
 }
 
-export async function deleteAlert(id: number): Promise<void> {
-  const res = await authedFetch(`/api/v1/alert/${id}`, { method: "DELETE" });
-  if (!res.ok) throw new Error("Impossibile eliminare l'alert");
+export async function listAlerts() {
+  return rules(await userId());
 }
 
-export async function startCheckout(): Promise<string> {
-  const res = await authedFetch("/api/v1/billing/checkout", { method: "POST" });
-  if (!res.ok) throw new Error("Impossibile avviare il checkout");
+export async function createAlert(slug: string, threshold: number) {
+  const id = await userId();
+  if (!PUBLIC_ROUTES.includes(slug) || !Number.isInteger(threshold) || threshold < 2 || threshold > 5) {
+    throw new Error("Rotta o soglia non valida");
+  }
+  // Il canale previsto dallo schema è email. Le soglie sono valutate qui,
+  // su richiesta, fino alla configurazione del servizio di invio.
+  await db().query(
+    `INSERT INTO alert_rule (user_id, route_id, threshold_comfort, channel)
+     SELECT $1, r.id, $3, 'email' FROM route r WHERE r.slug = $2 AND r.active
+     AND NOT EXISTS (SELECT 1 FROM alert_rule WHERE user_id = $1 AND route_id = r.id
+                     AND threshold_comfort = $3 AND active AND departure_date IS NULL)`,
+    [id, slug, threshold],
+  );
+  return rules(id);
+}
+
+export async function deleteAlert(ruleId: string) {
+  const id = await userId();
+  if (!/^\d+$/.test(ruleId)) throw new Error("Regola non valida");
+  await db().query("DELETE FROM alert_rule WHERE id = $1 AND user_id = $2", [ruleId, id]);
+  return rules(id);
+}
+
+export async function startCheckout() {
+  await userId();
+  if (process.env.NEXT_PUBLIC_STRIPE_SANDBOX !== "true" || !process.env.API_BASE_URL) {
+    throw new Error("Checkout di prova non configurato");
+  }
+  const cookie = (await headers()).get("cookie")?.split(/;\s*/).find(c => /^(?:__Secure-)?bdr\.session_token=/.test(c));
+  if (!cookie) throw new Error("Sessione non disponibile");
+  const res = await fetch(new URL("/api/v1/billing/checkout", process.env.API_BASE_URL), {
+    method: "POST", headers: { cookie }, redirect: "error", signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new Error("Checkout non disponibile");
   const { url } = await res.json();
+  if (typeof url !== "string" || !url.startsWith("https://checkout.stripe.com/")) throw new Error("URL non valido");
   return url;
 }

@@ -3,8 +3,8 @@
  * con l'ultima previsione che si era scaricata, con la sua ora di aggiornamento ben
  * visibile nella pagina. I dati dal vivo (navi, calcolo per un orario) non si tengono
  * mai in memoria: un dato vecchio lì sarebbe fuorviante. */
-const PAGES = "pagine-v1";
-const STATIC = "statici-v1";
+const PAGES = "pagine-v2";
+const STATIC = "statici-v2";
 const KEEP = [PAGES, STATIC];
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -13,7 +13,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => !KEEP.includes(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^(pagine|statici)-v/.test(k) && !KEEP.includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -23,6 +23,22 @@ const OFFLINE = `<!doctype html><html lang="it"><meta charset="utf-8"><meta name
 function timeout(ms) {
   return new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms));
 }
+
+self.addEventListener("message", event => {
+  const { path, assets } = event.data || {};
+  if (!["/", "/rotte", "/rotte/genova-porto-torres", "/rotte/porto-torres-genova"].includes(path) || !Array.isArray(assets)) return;
+  event.waitUntil((async () => {
+    const pages = await caches.open(PAGES);
+    const files = await caches.open(STATIC);
+    const urls = [...new Set(assets)].filter(url => typeof url === "string" && url.startsWith(self.location.origin + "/_next/static/"));
+    if (path === "/") urls.push("/traversata.webp");
+    await Promise.allSettled(urls.map(async url => {
+      if (!(await files.match(url))) await files.add(url);
+    }));
+    const response = await fetch(path, { headers: { Accept: "text/html" } });
+    if (response.ok && response.headers.get("content-type")?.includes("text/html")) await pages.put(path, response);
+  })().catch(() => {}));
+});
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -38,12 +54,12 @@ self.addEventListener("fetch", (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(PAGES).then((cache) => cache.put(request, copy));
+            caches.open(PAGES).then((cache) => cache.put(url.pathname, copy)).catch(() => {});
           }
           return response;
         })
         .catch(async () => {
-          const cached = await caches.match(request);
+          const cached = await (await caches.open(PAGES)).match(url.pathname);
           return cached ?? new Response(OFFLINE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
         }),
     );
@@ -51,7 +67,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // File statici con nome a impronta: non cambiano mai, si tengono.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname === "/traversata.webp") {
     event.respondWith(
       caches.match(request).then(
         (hit) =>

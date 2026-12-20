@@ -7,8 +7,8 @@ invarianti delle pagine-rotta.
 ## Setup
 
 ```bash
-npm install
-cp .env.example .env   # poi compila DATABASE_URL e BETTER_AUTH_SECRET
+npm ci
+# crea .env.local con DATABASE_URL, BETTER_AUTH_SECRET e SITE_URL=http://localhost:3000
 npm run dev             # http://localhost:3000
 ```
 
@@ -21,7 +21,9 @@ per lo schema) e FastAPI verifica le sue sessioni con lo stesso secret (`apps/ap
 ```bash
 npm run dev
 npm run build
+npx tsc --noEmit
 npm run lint
+npm test
 ```
 
 ## Come funziona
@@ -32,8 +34,7 @@ login), non dall'API su Render: niente attese quando il servizio gratuito è spe
 - `lib/server/forecast.ts`: rotta, checkpoint orientati nel verso di navigazione, serie
   orarie dell'ensemble, corse dei prossimi 7 giorni.
 - `lib/forecast/crossing.ts`: calcolo della traversata (ETA per punto, interpolazione,
-  indice di comfort) — stessa logica di `apps/api/app/crossing.py`, verificata a parità
-  sugli stessi dati; in più le direzioni si interpolano sul cerchio e l'arrivo ha un verdetto.
+  indice di comfort) — come in `apps/api/app/crossing.py`, le direzioni si interpolano sul cerchio e l'arrivo ha un verdetto.
 - `data/orari.json`: orari di linea, inseriti a mano. Unica fonte degli orari.
 - `app/api/traversata`: calcolo per un orario qualsiasi (nave in ritardo).
 - `app/api/navi` + `lib/server/ships.ts` + `lib/ships/match.ts`: navi in rotta adesso, da
@@ -47,15 +48,15 @@ login), non dall'API su Render: niente attese quando il servizio gratuito è spe
 
 ## Pagine
 
-- `/` — prossima partenza di ogni rotta con verdetto, e le successive.
+- `/` — selezione di porti e data, prossima partenza per ogni direzione.
 - `/rotte/[slug]` — statica con ISR ogni 5 minuti (skill `seo-rotte`): partenze di linea,
   verdetto con consiglio pratico e confidenza, carta con la nave (posizione stimata
   dall'orario durante la traversata), "ora per ora", orario personalizzato, grafici.
-- `/rotte`, `/glossario`, `/fonti-dati`, `/chi-siamo`, account (Better Auth + API Render).
+- `/rotte`, `/glossario`, `/fonti-dati`, `/chi-siamo`, account (Better Auth e azioni server su Postgres).
 
 ## Prove
 
-`npm test` lancia le prove di `lib/ships` (su tracce AIS vere salvate) e `lib/mare`.
+`npm test` lancia le prove di `lib/ships` (su tracce AIS vere salvate) e `lib/mare`, oltre ai calcoli su traversate, orari e puntualità.
 
 ## Limiti noti
 
@@ -66,9 +67,28 @@ login), non dall'API su Render: niente attese quando il servizio gratuito è spe
   per esempio davanti a Olbia. Per questo le altre rotte non sono pubblicate: durata, percorso e
   orari vanno prima misurati con `apps/api/scripts/measure_routes.py`.
 - "Mare qui" (`/mare`) legge Open-Meteo direttamente dal server (cache 30 minuti, coordinate
-  arrotondate a 0,05°). Il piano gratuito è non commerciale e ha limiti di richieste.
+  GPS arrotondate a 0,05° prima della richiesta). Il piano gratuito è non commerciale e ha limiti di richieste.
 - Partenze e arrivi reali (tabella `observed_sailing`) li scrive `apps/api/scripts/observe_sailings.py`
   dopo ogni refresh (passo in `refresh.yml`). Lo script crea la tabella se manca. Con le tracce a
   5 minuti gli orari sono giusti entro una decina di minuti.
 - Gli orari di linea sono quelli abituali indicati a mano: da confrontare con le tabelle
   ufficiali delle compagnie.
+
+
+## Account e verifiche manuali
+
+Le regole di comfort sono salvate nello stesso Postgres di Better Auth. Aprendo `/account`
+si vede il primo superamento della soglia fra le traversate complete. Non è attivo un
+servizio di invio email. Per provare il checkout abilita esplicitamente
+`NEXT_PUBLIC_STRIPE_SANDBOX=true` e configura `API_BASE_URL` sul server con l’URL della tua
+istanza FastAPI dotata delle chiavi Stripe di test. Non servono per consultare le previsioni.
+
+1. Prova entrambe le direzioni, cambia giorno e apri il collegamento in una nuova scheda.
+   Ricalcola una partenza personalizzata e verifica che la condivisione mantenga l’orario.
+2. Sulla carta prova la tastiera e la selezione dalla lista. Controlla la corrispondenza
+   dei nove punti, dei grafici e del riepilogo. Verifica la distinzione tra stima e AIS.
+3. In Mare qui cambia porto e profilo, prova il GPS e controlla le viste a 48 e a 16 righe.
+4. Su un database di prova registra un utente, crea un avviso, esci, accedi e rimuovilo.
+5. Con `npm run build` e `npm start` visita una rotta e ricarica senza rete. Deve essere
+   esplicito che si sta leggendo una copia salvata. I dati AIS e gli orari personalizzati
+   richiedono la rete.

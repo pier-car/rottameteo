@@ -1,6 +1,7 @@
 /** Lettura delle previsioni direttamente dal database (lo stesso che usa il login), senza
  * passare dall'API su Render: niente attese quando il servizio gratuito è spento. */
 
+import { ROUTES, summarizeSailings, type BoardRoute } from "@/lib/forecast/board";
 import { evaluateCrossing } from "@/lib/forecast/crossing";
 import { routeCompanies, upcomingDepartures } from "@/lib/forecast/schedule";
 import type { Checkpoint, RouteForecast, RouteInfo, Sailing, SeriesRow } from "@/lib/forecast/types";
@@ -8,7 +9,7 @@ import type { Checkpoint, RouteForecast, RouteInfo, Sailing, SeriesRow } from "@
 import { db } from "./db";
 
 /** Rotte pubblicate. Il database contiene altri corridoi, non ancora verificati. */
-export const PUBLIC_ROUTES = ["porto-torres-genova", "genova-porto-torres"] as const;
+export const PUBLIC_ROUTES = ROUTES.map(r => r.slug);
 
 const DAYS_AHEAD = 7;
 
@@ -46,21 +47,23 @@ export async function getRouteInfo(slug: string): Promise<RouteInfo | null> {
   const r = rows[0];
   if (!r) return null;
 
-  const cps = await pool.query<{ id: number; seq: number; name: string; lat: number; lon: number; nm: number }>(
+  const cps = await pool.query<{ id: number; seq: number; name: string; lat: number; lon: number; nm: number; snap_km: number | null }>(
     `SELECT id, seq, name, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon,
-            cumulative_nm::float8 AS nm
+            cumulative_nm::float8 AS nm, CASE WHEN is_approximate THEN snap_km::float8 END AS snap_km
      FROM checkpoint WHERE corridor_id = $1 AND active ORDER BY seq`,
     [r.corridor_id],
   );
   // Il corridoio è salvato una volta sola, da origine a destinazione: la rotta di ritorno
   // lo percorre al contrario, con le distanze misurate dall'altro capo.
   const total = cps.rows.at(-1)?.nm ?? 0;
+  if (cps.rows.length < 2 || total <= 0) return null;
   const ordered = r.direction === "reverse" ? [...cps.rows].reverse() : cps.rows;
   const checkpoints: Checkpoint[] = ordered.map((c) => ({
     id: c.id,
     name: c.name,
     lat: c.lat,
     lon: c.lon,
+    approx_km: c.snap_km,
     cumulative_nm: Math.round((r.direction === "reverse" ? total - c.nm : c.nm) * 10) / 10,
   }));
 
@@ -149,12 +152,15 @@ export async function getRouteForecast(slug: string, nowMs = Date.now()): Promis
   if (!route) return null;
   const { series, updatedAt, horizonEnd } = await getSeries(route.checkpoints.map((c) => c.id));
   const from = nowMs - route.duration_min * 60_000;
-  const sailings: Sailing[] = upcomingDepartures(slug, from, DAYS_AHEAD).map((d) => ({
+  const sailings: Sailing[] = upcomingDepartures(slug, from, DAYS_AHEAD + 1)
+    .filter(d => d.departureMs <= nowMs + DAYS_AHEAD * 86_400_000 &&
+      d.departureMs + (d.durationMin ?? route.duration_min) * 60_000 > nowMs)
+    .map((d) => ({
     companies: d.companies,
     ships: d.ships,
     crossing: evaluateCrossing(route.checkpoints, series, d.departureMs, d.durationMin ?? route.duration_min),
   }));
-  return { route, sailings, updated_at: updatedAt, horizon_end: horizonEnd };
+  return { generated: nowMs, route, sailings, updated_at: updatedAt, horizon_end: horizonEnd };
 }
 
 /** Traversata per un orario qualsiasi (nave in ritardo, corsa non in orario). */
@@ -163,4 +169,14 @@ export async function getCrossingAt(slug: string, departureMs: number) {
   if (!route) return null;
   const { series } = await getSeries(route.checkpoints.map((c) => c.id));
   return evaluateCrossing(route.checkpoints, series, departureMs, route.duration_min);
+}
+
+/** Un errore su una delle due direzioni non deve nascondere l'altra. */
+export async function getBoard() {
+  const generated = Date.now();
+  const routes = await Promise.all(ROUTES.map(async (route): Promise<BoardRoute> => {
+    const forecast = await getRouteForecast(route.slug, generated).catch(() => null);
+    return { ...route, trips: summarizeSailings(forecast), updatedAt: forecast?.updated_at ?? null };
+  }));
+  return { routes, generated };
 }

@@ -60,6 +60,16 @@ export interface Window {
   maxWind: number;
 }
 
+/** Ridurre la precisione prima di costruire la URL, anche per la posizione GPS. */
+export function snap(v: number): number {
+  return Math.round(v * 20) / 20;
+}
+
+export function withinLimits(h: MareHour, profile: BoatProfile): boolean | null {
+  if (h.hs == null || h.gust == null || h.wind == null) return null;
+  return h.hs <= profile.maxHs && Math.max(h.gust, h.wind) <= profile.maxWind;
+}
+
 /** La finestra più lunga di ore consecutive con onda e raffiche sotto i limiti. */
 export function bestWindow(hours: MareHour[], profile: BoatProfile, minHours = 3): Window | null {
   let best: Window | null = null;
@@ -73,15 +83,14 @@ export function bestWindow(hours: MareHour[], profile: BoatProfile, minHours = 3
         to: run[run.length - 1].t,
         hours: run.length,
         maxHs: Math.max(...run.map((h) => h.hs ?? 0)),
-        maxWind: Math.max(...run.map((h) => h.gust ?? h.wind ?? 0)),
+        maxWind: Math.max(...run.map((h) => Math.max(h.gust ?? 0, h.wind ?? 0))),
       };
     }
     start = -1;
   };
   hours.forEach((h, i) => {
-    const ok =
-      h.hs != null && h.hs <= profile.maxHs && (h.gust ?? h.wind ?? Infinity) <= profile.maxWind;
-    if (ok) {
+    if (i > 0 && Date.parse(h.t) - Date.parse(hours[i - 1].t) !== 3_600_000) close(i);
+    if (withinLimits(h, profile)) {
       if (start < 0) start = i;
     } else close(i);
   });

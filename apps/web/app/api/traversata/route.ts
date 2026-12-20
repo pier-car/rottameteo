@@ -1,20 +1,22 @@
 import { NextResponse } from "next/server";
 
+import { parseDeparture } from "@/lib/format";
 import { getCrossingAt } from "@/lib/server/forecast";
 
 /** Traversata per un orario qualsiasi: serve quando la nave non parte all'orario di linea. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const slug = url.searchParams.get("rotta") ?? "";
-  const departure = Date.parse(url.searchParams.get("partenza") ?? "");
-  if (Number.isNaN(departure)) {
+  const departure = parseDeparture(url.searchParams.get("partenza"));
+  if (departure == null) {
     return NextResponse.json({ error: "orario di partenza non valido" }, { status: 400 });
   }
-  const tenDays = 10 * 86_400_000;
-  if (Math.abs(departure - Date.now()) > tenDays) {
+  const delta = departure - Date.now();
+  if (delta < -14 * 3_600_000 || delta > 10 * 86_400_000) {
     return NextResponse.json({ error: "orario fuori dall'orizzonte di previsione" }, { status: 422 });
   }
-  const crossing = await getCrossingAt(slug, departure);
+  const crossing = await getCrossingAt(slug, departure).catch(() => undefined);
+  if (crossing === undefined) return NextResponse.json({ error: "previsioni non disponibili" }, { status: 503 });
   if (!crossing) return NextResponse.json({ error: "rotta non trovata" }, { status: 404 });
   return NextResponse.json(crossing, { headers: { "Cache-Control": "public, s-maxage=300" } });
 }

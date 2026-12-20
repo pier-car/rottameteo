@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { delayLabel } from "@/lib/forecast/punctuality";
 import { fmt0, fmtTime } from "@/lib/format";
 import { STALE_MIN } from "@/lib/ships/match";
 import type { ShipOnRoute, ShipsResponse } from "@/lib/ships/types";
@@ -10,17 +11,19 @@ const REFRESH_MS = 60_000;
 
 /** Navi della rotta, ricaricate ogni minuto finché la pagina è in vista. */
 export function useShips(slug: string): ShipsResponse | null {
-  const [data, setData] = useState<ShipsResponse | null>(null);
+  const [result, setResult] = useState<{ slug: string; data: ShipsResponse } | null>(null);
   useEffect(() => {
     let alive = true;
+    let request = 0;
     const load = () => {
       if (document.visibilityState !== "visible") return;
-      fetch(`/api/navi?rotta=${slug}`)
+      const id = ++request;
+      fetch(`/api/navi?rotta=${slug}`, { signal: AbortSignal.timeout(20_000) })
         .then((r) => (r.ok ? (r.json() as Promise<ShipsResponse>) : null))
         .then((d) => {
-          if (alive && d) setData(d);
+          if (alive && id === request) setResult(d ? { slug, data: d } : null);
         })
-        .catch(() => {});
+        .catch(() => { if (alive && id === request) setResult(null); });
     };
     load();
     const id = setInterval(load, REFRESH_MS);
@@ -31,7 +34,7 @@ export function useShips(slug: string): ShipsResponse | null {
       document.removeEventListener("visibilitychange", load);
     };
   }, [slug]);
-  return data;
+  return result?.slug === slug ? result.data : null;
 }
 
 /** "Open Waters AIS (https://…). AISHub (https://…)" → nomi con link, senza doppioni. */
@@ -49,9 +52,8 @@ export function credits(lines: string[]): { name: string; url: string | null }[]
 
 function delayText(min: number | null): string | null {
   if (min == null) return null;
-  if (Math.abs(min) < 15) return "in linea con l'orario";
-  const h = Math.abs(min) >= 90 ? `${fmt0(Math.abs(min) / 60)} h` : `${Math.round(Math.abs(min) / 5) * 5} min`;
-  return min > 0 ? `circa ${h} di ritardo sull'orario` : `circa ${h} di anticipo sull'orario`;
+  if (Math.abs(min) <= 15) return "in linea con l’orario abituale";
+  return `circa ${delayLabel(min)} rispetto all’orario abituale`;
 }
 
 function ago(min: number): string {
@@ -70,12 +72,12 @@ export default function LiveShips({ data, origin, destination }: Props) {
   if (!data) return null;
   if (!data.ships.length) {
     return (
-      <p className="mt-4 flex items-start gap-2 text-sm text-ink-muted">
+      <p id="navi-ora" className="mt-4 flex items-start gap-2 text-sm text-ink-muted">
         <span aria-hidden className="mt-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-border-strong" />
         <span>
           {data.unavailable
             ? "Posizione delle navi non disponibile in questo momento."
-            : "Nessuna nave di linea in navigazione su questa rotta adesso. Dopo la partenza qui vedi dov'è la nave e a che ora arriva."}
+            : "Nessuna nave rilevata ora su questa rotta. Il segnale AIS può mancare in mare aperto."}
         </span>
       </p>
     );
@@ -130,7 +132,7 @@ function ShipCard({ ship: s, origin, destination }: { ship: ShipOnRoute; origin:
   if (s.status === "in_port") {
     return (
       <li className="rounded-xl border border-border bg-surface-raised p-4">
-        <p className="text-xs text-ink-muted">In porto a {origin}</p>
+        <p className="text-xs text-ink-muted">In porto a {origin} · segnale {ago(s.age_min)}</p>
         <p className="mt-1 text-lg font-semibold tracking-tight">{s.name ?? "Nave di linea"}</p>
         <p className="mt-1 text-sm text-ink-muted">
           destinazione {destination}

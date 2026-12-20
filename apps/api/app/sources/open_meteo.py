@@ -46,6 +46,19 @@ class OpenMeteoRequestPoint:
         self.lon = lon
 
 
+# Vicino alla costa l'API con cell_selection=sea non descrive la banchina.
+# Riferimenti in mare aperto per le due rade, distinti dalla geometria AIS.
+# La distanza complessiva dalla rotta resta memorizzata e visibile sul sito.
+OFFSHORE_POINTS = {
+    (40.87, 8.40): (40.90, 8.40),  # Golfo dell’Asinara, verso nord
+    (40.93, 9.62): (40.94, 9.63),  # uscita del Golfo di Olbia
+}
+
+
+def marine_point(name: str, lat: float, lon: float) -> OpenMeteoRequestPoint:
+    return OpenMeteoRequestPoint(name, *OFFSHORE_POINTS.get((lat, lon), (lat, lon)))
+
+
 @dataclass(frozen=True)
 class CheckpointWeather:
     requested_name: str
@@ -175,9 +188,11 @@ def validate_checkpoint(
     """
     elevation_ok = weather.elevation == 0.0
     all_null_series = [
-        key for key, values in weather.hourly.items() if values and all(v is None for v in values)
+        key
+        for key, values in weather.hourly.items()
+        if not values or all(v is None for v in values)
     ]
-    no_all_null_ok = not all_null_series
+    no_all_null_ok = bool(weather.hourly_time and weather.hourly) and not all_null_series
     snap_ok = weather.snap_km < max_snap_km
     return CheckpointValidation(
         is_valid=elevation_ok and no_all_null_ok and snap_ok,

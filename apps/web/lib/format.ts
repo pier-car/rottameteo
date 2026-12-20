@@ -62,7 +62,10 @@ export function romeInputToIso(value: string): string | null {
   let guess = asUtc - offsetMs(asUtc);
   guess = asUtc - offsetMs(guess);
   const date = new Date(guess);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  if (Number.isNaN(date.getTime()) || toRomeInputValue(date.toISOString()) !== value) return null;
+  // Nell'ora ripetuta di ottobre il campo senza offset è ambiguo.
+  if ([-1, 1].some(h => toRomeInputValue(new Date(guess + h * 3_600_000).toISOString()) === value)) return null;
+  return date.toISOString();
 }
 
 function offsetMs(utcMs: number): number {
@@ -87,3 +90,12 @@ export const fmtDuration = (minutes: number) => {
   const m = minutes % 60;
   return m ? `${h} h ${m} min` : `${h} h`;
 };
+
+/** Un istante assoluto, senza le normalizzazioni permissive di Date.parse. */
+export function parseDeparture(value: string | null): number | null {
+  const match = value?.match(/^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/);
+  if (!value || !match) return null;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms) || new Date(match[1]).toISOString().slice(0, 10) !== match[1]) return null;
+  return ms;
+}

@@ -1,6 +1,6 @@
 /** Dalla rotta e dalle serie orarie all'andamento della traversata, punto per punto.
  * Funzioni pure: le usa il server per le pagine e la route /api/traversata.
- * Stessa logica di apps/api/app/crossing.py, con due correzioni: le direzioni si
+ * Come in apps/api/app/crossing.py, le direzioni si
  * interpolano sul cerchio (fra 350° e 10° la media è 0°, non 180°) e l'arrivo ha un
  * verdetto, calcolato con la rotta del tratto che porta in porto. */
 
@@ -11,7 +11,7 @@ import {
   douglasLabel,
   effectiveWaveHeight,
   relativeAngle,
-} from "./comfort";
+} from "./comfort.ts";
 import type { Checkpoint, Confidence, Crossing, Leg, SeriesRow } from "./types";
 
 const KMH_PER_KNOT = 1.852;
@@ -45,7 +45,7 @@ export function interpolate(rows: SeriesRow[], field: Field, t: number): number 
   const vb = b[field];
   if (t <= a.t || a === b) return va;
   if (t >= b.t) return vb;
-  if (va == null || vb == null) return null;
+  if (b.t - a.t > MAX_EDGE_GAP_MS || va == null || vb == null) return null;
   const f = (t - a.t) / (b.t - a.t);
   if (DIRECTIONS.has(field)) {
     const d = ((((vb - va) % 360) + 540) % 360) - 180; // differenza più breve sul cerchio
@@ -69,9 +69,11 @@ export function evaluateCrossing(
   departureMs: number,
   durationMin: number,
 ): Crossing {
-  const total = checkpoints[checkpoints.length - 1].cumulative_nm;
+  const total = checkpoints.at(-1)?.cumulative_nm;
+  if (checkpoints.length < 2 || !total || total < 0 || durationMin <= 0) throw new RangeError("Rotta non valida");
   const durationMs = durationMin * 60_000;
   let worst: Leg | null = null;
+  let highest = -1;
   let lowest: { c: Confidence; reason: string } | null = null;
 
   const legs: Leg[] = checkpoints.map((cp, i) => {
@@ -92,6 +94,7 @@ export function evaluateCrossing(
       name: cp.name,
       lat: cp.lat,
       lon: cp.lon,
+      approx_km: cp.approx_km,
       cumulative_nm: cp.cumulative_nm,
       eta: new Date(etaMs).toISOString(),
       heading: Math.round(heading),
@@ -121,7 +124,7 @@ export function evaluateCrossing(
       leg.hs_eff = round(hsEff, 2);
       leg.comfort_level = comfortLevel(hsEff);
       leg.comfort_label = comfortLabel(leg.comfort_level);
-      if (!worst || hsEff > (worst.hs_eff ?? -1)) worst = leg;
+      if (hsEff > highest) { highest = hsEff; worst = leg; }
     }
     const near = nearest(rows, etaMs);
     if (near) {

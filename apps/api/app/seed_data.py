@@ -3,8 +3,8 @@
 - `scripts/validate_waypoints.py` (validazione Livello 1 contro la griglia marina reale);
 - il futuro seed del database (tabelle `corridor` / `checkpoint`, ARCHITECTURE.md §3.2).
 
-Dati tracciati a mano in Fase 0 (API_RESEARCH.md §4), validati il 2026-12-02: 64/64
-checkpoint superano le tre condizioni (elevation==0, nessuna serie nulla, snap<8km).
+Geometria dei passaggi della nave. I campioni meteo costieri sono definiti in
+app.sources.open_meteo e vanno verificati sulla griglia corrente.
 Il punto "Rada Palermo" è già la versione corretta (38.30/13.40), non l'originale scartato.
 """
 
@@ -108,10 +108,4 @@ CORRIDORS: dict[str, list[RawCheckpoint]] = {
         RawCheckpoint("Avvicinamento Catalogna", 41.33, 2.60),
         RawCheckpoint("Rada Barcellona", 41.33, 2.19),
     ],
-}
-
-# Snap osservato in Fase 0 (API_RESEARCH.md §4.3) oltre il quale il checkpoint va
-# etichettato come approssimato in interfaccia, non come condizione in banchina.
-APPROXIMATE_SNAP_KM = {
-    ("porto-torres-genova", "Rada Porto Torres"): 10.0,
 }

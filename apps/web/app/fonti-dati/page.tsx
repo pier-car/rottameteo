@@ -43,8 +43,7 @@ export default function FontiDatiPage() {
           <a href="https://openwaters.io/ais/" rel="noopener">Open Waters AIS</a>, che li raccoglie da
           ricevitori a terra, fra cui la rete{" "}
           <a href="https://www.aishub.net" rel="noopener">AISHub</a> e aisstream.io. Una nave conta
-          per una rotta se è una nave passeggeri, ha come destinazione il porto di arrivo della rotta
-          e naviga lungo il percorso.
+          per una rotta se è una nave passeggeri e segue il percorso verso il porto di arrivo. Se manca la destinazione dichiarata, il riconoscimento si basa su posizione, direzione e velocità e può essere incerto.
         </p>
         <p>
           L&apos;arrivo è stimato dalla distanza che manca lungo la rotta e dalla velocità reale della
@@ -67,8 +66,7 @@ export default function FontiDatiPage() {
           Quattro volte al giorno il sito guarda le tracce AIS delle navi passeggeri passate dai porti
           della rotta e registra ogni traversata completa: la partenza è l&apos;ultima posizione ferma in
           porto, l&apos;arrivo la prima posizione ferma nel porto d&apos;arrivo. Con un punto ogni cinque
-          minuti questi orari sono giusti entro una decina di minuti. Si salvano solo gli orari e il nome
-          della nave, non le posizioni.
+          minuti questi orari sono giusti entro una decina di minuti. Conserviamo il nome e il codice MMSI della nave, gli orari, la durata e, quando disponibili, i dati di mare e vento della traversata.
         </p>
         <p>
           Il ritardo è calcolato rispetto all&apos;orario abituale della rotta, non a quello del singolo
@@ -85,8 +83,7 @@ export default function FontiDatiPage() {
           <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>, il vento dal suo modello
           atmosferico (licenza CC BY 4.0). Sono celle di qualche chilometro: vicino a riva e dentro i
           porti il mare reale può essere diverso. Le soglie per decidere se uscire sono indicative.
-          Se cerchi la tua barca dall&apos;MMSI, il sito legge solo l&apos;ultima posizione AIS di quella
-          barca e non la salva.
+          Se cerchi una barca, l’MMSI viene inviato al servizio AIS e ricordato nel browser. La posizione GPS viene arrotondata a 0,05° sul dispositivo prima della richiesta.
         </p>
       </section>
 
@@ -118,9 +115,7 @@ export default function FontiDatiPage() {
           traversate di linea di fine novembre e inizio dicembre 2026, che passano a est
           dell&apos;Asinara e a 6-15 miglia dalla costa occidentale della Corsica, entro 1-2 miglia
           l&apos;una dall&apos;altra. La rotta è lunga circa 212 miglia. Ogni punto è verificato
-          contro la griglia dei modelli, per essere sicuri che cada in mare e non a terra. Il punto
-          di Porto Torres cade a circa 10 km dal primo punto di mare utile del modello ed è indicato
-          come approssimato.
+          contro la griglia dei modelli, per essere sicuri che cada in mare e non a terra. A Porto Torres il riferimento per le onde è al largo. La cella marina usata nella verifica di Open-Meteo è a circa 10 km dal punto di passaggio. La distanza indicata è quella dalla rotta alla cella e può variare fra modelli. Il dato non descrive il mare in banchina.
         </p>
       </section>
 

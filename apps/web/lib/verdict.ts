@@ -1,14 +1,14 @@
 /** Le frasi che chi viaggia legge: verdetto, momento peggiore, consiglio pratico. */
 
 import type { Confidence, Crossing, Leg, Sailing } from "@/lib/forecast/types";
-import { compass, fmt0, fmt1, fmtTime } from "@/lib/format";
+import { dayKey, compass, fmt0, fmt1, fmtTime } from "./format.ts";
 
 export const TIPS: Record<number, string> = {
-  1: "Mare calmo o quasi: una traversata senza movimenti di rilievo.",
+  1: "Il modello stima movimenti contenuti lungo la rotta.",
   2: "Qualche movimento leggero, di solito appena percepibile su una nave di linea.",
   3: "Movimenti percepibili nel tratto indicato. Chi soffre il mal di mare sta meglio a centro nave e ai ponti bassi.",
   4: "Rollio e beccheggio marcati nel tratto indicato. Possibili ritardi: controlla gli avvisi della compagnia.",
-  5: "Mare grosso: verifica con la compagnia che la partenza sia confermata.",
+  5: "Il modello stima movimenti molto marcati. Controlla gli avvisi della compagnia prima di partire.",
 };
 
 export const CONFIDENCE_COPY: Record<Confidence, { title: string; bars: number }> = {
@@ -28,9 +28,10 @@ export function worstSentence(c: Crossing): string | null {
   const where = w.name.replace(/^Rada /, "porto di ");
   const dir = w.wave_direction != null ? ` da ${compass(w.wave_direction)}` : "";
   const calm = (w.comfort_level ?? 1) <= 1;
+  const peak = c.legs.reduce((a, b) => (b.wave_height ?? -1) > (a.wave_height ?? -1) ? b : a, w);
   return calm
-    ? `Onde fino a ${fmt1(w.wave_height)} m su tutta la rotta, con il massimo verso le ${fmtTime(w.eta)} (${where}).`
-    : `Il tratto più mosso è verso le ${fmtTime(w.eta)}, zona ${where}: onda di ${fmt1(w.wave_height)} m${dir}.`;
+    ? `L’onda significativa raggiunge ${fmt1(peak.wave_height)} m verso le ${fmtTime(peak.eta)} (${peak.name}).`
+    : `Verso le ${fmtTime(w.eta)}, in zona ${where}, sono previste onde di ${fmt1(w.wave_height)} m${dir}.`;
 }
 
 export function maxOf(legs: Leg[], pick: (l: Leg) => number | null): number | null {
@@ -46,14 +47,15 @@ export function meanOf(legs: Leg[], pick: (l: Leg) => number | null): number | n
 export const fmtKn = (v: number | null) => (v == null ? "—" : fmt0(v));
 
 const dayFmt = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Rome" });
-const keyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" });
+
 
 /** "Oggi", "Domani" o "sab 6 dic"; senza `nowMs` (sul server) sempre la data. */
 export function dayLabel(iso: string, nowMs: number | null): string {
   if (nowMs != null) {
-    const day = keyFmt.format(new Date(iso));
-    if (day === keyFmt.format(new Date(nowMs))) return "Oggi";
-    if (day === keyFmt.format(new Date(nowMs + 86_400_000))) return "Domani";
+    const day = dayKey(iso);
+    const today = dayKey(new Date(nowMs).toISOString());
+    if (day === today) return "Oggi";
+    if (Date.parse(day) - Date.parse(today) === 86_400_000) return "Domani";
   }
   return dayFmt.format(new Date(iso));
 }
@@ -85,7 +87,7 @@ export function weekSummary(sailings: Sailing[]): WeekSummary | null {
   if (scored.length < 3) return null;
   const bestLevel = Math.min(...scored.map((x) => x.level));
   const worstLevel = Math.max(...scored.map((x) => x.level));
-  if (bestLevel === worstLevel) return null;
+  if (bestLevel === worstLevel || bestLevel >= 4) return null;
   // A parità di livello, la partenza con l'onda massima più bassa.
   const waveMax = (s: Sailing) => maxOf(s.crossing.legs, (l) => l.wave_height) ?? 99;
   const best = scored.filter((x) => x.level === bestLevel).sort((a, b) => waveMax(a.s) - waveMax(b.s))[0].s;

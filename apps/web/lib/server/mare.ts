@@ -2,7 +2,7 @@
  * licenza CC BY 4.0, uso non commerciale): modello d'onda marino + modello atmosferico. */
 
 import { distanceNm } from "@/lib/ships/match";
-import type { MareHour } from "@/lib/mare/scale";
+import { snap, type MareHour } from "@/lib/mare/scale";
 
 const MARINE = process.env.OPEN_METEO_MARINE_URL ?? "https://marine-api.open-meteo.com/v1/marine";
 const FORECAST = process.env.OPEN_METEO_FORECAST_URL ?? "https://api.open-meteo.com/v1/forecast";
@@ -20,11 +20,6 @@ export interface MareResponse {
   has_waves: boolean;
   hours: MareHour[];
   fetched_at: string;
-}
-
-/** Coordinate arrotondate a 0,05° (~5 km): bastano al modello e uniscono le richieste in cache. */
-export function snap(v: number): number {
-  return Math.round(v * 20) / 20;
 }
 
 type Hourly = Record<string, (number | string | null)[]>;
@@ -45,7 +40,7 @@ async function get(url: string, params: Record<string, string>): Promise<Payload
 
 const num = (a: Hourly | undefined, key: string, i: number): number | null => {
   const v = a?.[key]?.[i];
-  return typeof v === "number" ? v : null;
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
 };
 
 export async function getMare(latIn: number, lonIn: number, nowMs = Date.now()): Promise<MareResponse> {
@@ -66,23 +61,26 @@ export async function getMare(latIn: number, lonIn: number, nowMs = Date.now()):
   ]);
   if (!marine && !wind) throw new Error("Open-Meteo non risponde");
 
-  const times = (wind?.hourly?.time ?? marine?.hourly?.time ?? []) as string[];
+  // Le due fonti possono avere buchi o assi orari diversi. Mai unire per posizione.
+  const windTimes = wind?.hourly?.time ?? [];
+  const seaTimes = marine?.hourly?.time ?? [];
   const hourStart = Math.floor(nowMs / 3_600_000) * 3_600_000;
-  const hours: MareHour[] = [];
-  times.forEach((t, i) => {
-    const ms = Date.parse(`${t}Z`);
-    if (ms < hourStart || hours.length >= HOURS) return;
-    const mi = (marine?.hourly?.time as string[] | undefined)?.indexOf(t) ?? -1;
-    hours.push({
-      t: new Date(ms).toISOString(),
-      hs: mi >= 0 ? num(marine?.hourly, "wave_height", mi) : null,
-      tp: mi >= 0 ? num(marine?.hourly, "wave_period", mi) : null,
-      wave_dir: mi >= 0 ? num(marine?.hourly, "wave_direction", mi) : null,
-      wind: num(wind?.hourly, "wind_speed_10m", i),
-      gust: num(wind?.hourly, "wind_gusts_10m", i),
-      wind_dir: num(wind?.hourly, "wind_direction_10m", i),
-    });
+  const hours: MareHour[] = Array.from({ length: HOURS }, (_, n) => {
+    const t = new Date(hourStart + n * 3_600_000).toISOString();
+    const key = t.slice(0, 16);
+    const mi = seaTimes.indexOf(key);
+    const wi = windTimes.indexOf(key);
+    return {
+      t,
+      hs: num(marine?.hourly, "wave_height", mi),
+      tp: num(marine?.hourly, "wave_period", mi),
+      wave_dir: num(marine?.hourly, "wave_direction", mi),
+      wind: num(wind?.hourly, "wind_speed_10m", wi),
+      gust: num(wind?.hourly, "wind_gusts_10m", wi),
+      wind_dir: num(wind?.hourly, "wind_direction_10m", wi),
+    };
   });
+  if (!hours.some(h => h.hs != null || h.wind != null)) throw new Error("Nessuna previsione disponibile");
 
   const sLat = marine?.latitude ?? null;
   const sLon = marine?.longitude ?? null;
