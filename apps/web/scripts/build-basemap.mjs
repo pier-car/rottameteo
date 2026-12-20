@@ -24,8 +24,10 @@ for (const { geometry } of land.features) {
   }
 }
 
-const WIDTH = 520;
+// La carta occupa un riquadro 4:5. Il ritaglio della costa deve coprire
+// tutta la larghezza visibile anche quando si usa l’intera altezza.
 const HEIGHT = 700;
+const WIDTH = HEIGHT * 4 / 5;
 // Riquadro: tutta la rotta Porto Torres–Genova con Corsica, Asinara e costa ligure.
 const BBOX = { type: "Feature", geometry: { type: "MultiPoint", coordinates: [[7.15, 40.45], [10.45, 44.65]] } };
 
