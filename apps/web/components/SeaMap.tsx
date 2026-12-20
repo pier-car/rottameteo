@@ -55,7 +55,7 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
   const minY = Math.max(0, Math.min(...ys) - pad);
   const maxY = Math.min(height, Math.max(...ys) + pad);
   const h = maxY - minY;
-  const w = h * 0.8;
+  const w = h * width / height;
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2 + 22;
   const minX = Math.max(0, Math.min(width - w, cx - w / 2));
   const viewBox = `${minX} ${minY} ${w} ${h}`;
@@ -95,8 +95,8 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
           x={l.x}
           y={l.y}
           textAnchor="middle"
-          fill={l.kind === "land" ? "#b4c9d4" : "#80aac0"}
-          fontSize={l.kind === "land" ? 11 : 9.5}
+          fill={l.kind === "land" ? "#d1e0e8" : "#99c0d3"}
+          fontSize={l.kind === "land" ? 15 : 14}
           fontStyle={l.kind === "sea" ? "italic" : undefined}
           letterSpacing={l.kind === "land" ? 2 : 0.5}
           style={{ textTransform: l.kind === "land" ? "uppercase" : undefined }}
@@ -163,7 +163,7 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
             }}
             aria-label={label}
           >
-            <circle cx={p[0]} cy={p[1]} r={14} fill="transparent" />
+            <circle cx={p[0]} cy={p[1]} r={21} fill="transparent" />
             {isSel && <circle cx={p[0]} cy={p[1]} r={9} fill="none" stroke="#e9f0f3" strokeWidth={1.5} />}
             <circle
               cx={p[0]}
@@ -216,7 +216,7 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
             y={v.y + 4}
             textAnchor="end"
             fill="#e9f0f3"
-            fontSize={10.5}
+            fontSize={14}
             fontWeight={600}
             paintOrder="stroke"
             stroke="#08121a"
@@ -249,7 +249,7 @@ function PortLabel({ x, y, name }: { x: number; y: number; name: string }) {
       x={x + 11}
       y={y + 4}
       fill="#e9f0f3"
-      fontSize={12.5}
+      fontSize={17}
       fontWeight={600}
       paintOrder="stroke"
       stroke="#08121a"
