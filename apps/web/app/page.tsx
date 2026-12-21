@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import DepartureBoard from "@/components/forecast/DepartureBoard";
+import { GuideButton } from "@/components/Reels";
 import { Icon } from "@/components/Icons";
 import { getBoard } from "@/lib/server/forecast";
 import { absoluteUrl } from "@/lib/site";
@@ -28,6 +29,7 @@ export default async function Home() {
           <p className="eyebrow">Traghetti da e per la Sardegna</p>
           <h1>Che mare troverai<br />in traghetto?</h1>
           <p className="intro">Scegli i porti e l’orario del biglietto. Scopri dove e per quanto tempo è previsto mare mosso.</p>
+          <GuideButton />
         </div>
       </section>
 
