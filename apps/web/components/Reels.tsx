@@ -54,7 +54,11 @@ function Player({ clip, hero = false }: { clip: Clip; hero?: boolean }) {
         <span className="reel-play">{play}</span>
       </>}
     </button>
-    <dialog ref={box} className="reel-modal" aria-label={clip.title} onClose={close}
+    <dialog ref={box} className="reel-modal" aria-label={clip.title}
+      onClose={e => {
+        // L'evento nativo può arrivare dopo una riapertura immediata dello stesso dialogo.
+        if (!e.currentTarget.open) setOpen(false);
+      }}
       onClick={e => { if (e.target === e.currentTarget) close(); }}>
       {open && <div>
         <button type="button" className="reel-close" aria-label="Chiudi video" onClick={close}>
