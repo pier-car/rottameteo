@@ -33,15 +33,37 @@ export default function ShareButton({ title, text, path }: Props) {
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => void share()}
-      className="inline-flex items-center gap-1.5 rounded-full border border-border-strong px-3 py-1.5 text-sm hover:border-accent"
-    >
-      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v13M7 8l5-5 5 5" />
-      </svg>
-      <span aria-live="polite">{copied ? "Copiato" : "Condividi"}</span>
-    </button>
+    <div className="flex flex-wrap gap-2">
+      <button
+        type="button"
+        onClick={() => void share()}
+        className="inline-flex items-center gap-1.5 rounded-full border border-border-strong px-3 py-1.5 text-sm hover:border-accent"
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          aria-hidden
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v13M7 8l5-5 5 5" />
+        </svg>
+        <span aria-live="polite">{copied ? "Copiato" : "Condividi"}</span>
+      </button>
+      <button
+        type="button"
+        className="rounded-full bg-[#e5f6ec] px-4 py-2 text-sm font-bold text-[#116041]"
+        onClick={() => {
+          const message = text + " " + window.location.origin + path;
+          window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener,noreferrer");
+        }}
+      >
+        WhatsApp
+      </button>
+    </div>
   );
 }

@@ -1,24 +1,27 @@
 # Bollettino di Rotta
 
 [bollettinodirotta.it](https://bollettinodirotta.it) mostra il mare previsto per i traghetti
-tra Porto Torres e Genova nei due sensi. La stima usa nove punti del percorso e l’ora di
+su otto linee da e per la Sardegna nei due sensi. La stima usa i punti del percorso e l’ora di
 passaggio in ciascuno, calcolata dalla partenza. La pagina [Mare qui](https://bollettinodirotta.it/mare)
 mostra le successive 48 ore vicino a un porto, alla posizione GPS arrotondata o a una barca
 identificata dal suo MMSI.
 
 ## Come funziona
 
-- [Web](apps/web/README.md) su Vercel. Next.js legge le previsioni dal database. La home e
+- [Web](apps/web/README.md) su Vercel. Next.js usa Postgres e Open-Meteo. La home e
   le rotte sono statiche con rigenerazione ogni cinque minuti. L’orario scelto si può
-  condividere tramite il parametro `partenza` in formato ISO con fuso orario.
+  condividere tramite il parametro `partenza` in formato ISO con fuso orario e `durata` in minuti.
 - [API](apps/api/README.md) in Python. Il [job di refresh](.github/workflows/refresh.yml)
-  aggiorna le serie meteo quattro volte al giorno. Un secondo passaggio registra le
+  aggiorna le serie meteo di Porto Torres–Genova quattro volte al giorno. Un secondo passaggio registra le
   traversate osservate via AIS. Il successo del job principale da solo non certifica la
   disponibilità di tutte le fonti.
-- Gli altri corridoi presenti nel seed sono di studio. Gli orari in
-  [orari.json](apps/web/data/orari.json) descrivono lo scenario abituale. Per variazioni,
-  soppressioni e conferme fa fede la compagnia.
-- Le soglie di comfort sono indicazioni sperimentali. Gli avvisi personali si consultano
+- Le altre sette linee usano [percorsi indicativi](apps/web/data/percorsi.json) e previsioni
+  orarie Open-Meteo sul server. L'altezza ECMWF WAM è confrontata con MFWAM. La concordanza
+  fra i modelli non misura l'errore rispetto alle onde reali.
+- La linea storica usa orari abituali. Cinque collegamenti usano gli orari pubblicati
+  da Grimaldi Lines, fra Cagliari e Civitavecchia solo per corse dirette. Olbia–Genova e
+  Olbia–Civitavecchia mostrano simulazioni. Verificare sempre la partenza con la compagnia.
+- Le soglie di comfort sono indicazioni sperimentali. Gli avvisi personali di Porto Torres–Genova si consultano
   nell’account. Non è attivo un servizio di invio email. Il checkout Stripe è opzionale
   e limitato alla modalità di test.
 
@@ -55,5 +58,5 @@ consulta i README delle due app.
 
 Dalla radice esegui `python .claude/skills/seo-rotte/scripts/check_seo.py` per il controllo
 euristico. Esegui le suite separate nelle due app e controlla che la build di Next generi
-le due rotte come pagine statiche. Per una verifica completa servono anche dati aggiornati,
+le sedici direzioni come pagine statiche. Per una verifica completa servono anche dati aggiornati,
 le credenziali delle fonti abilitate e una prova del sito dopo la pubblicazione.

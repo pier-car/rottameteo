@@ -7,6 +7,7 @@ import RouteView from "@/components/forecast/RouteView";
 import Recommended from "@/components/Recommended";
 import type { RouteForecast } from "@/lib/forecast/types";
 import { punctualSentence, type PunctualRow, shipName, summarize } from "@/lib/forecast/punctuality";
+import { connection } from "@/lib/forecast/board";
 import { habitualDepartures } from "@/lib/forecast/schedule";
 import { fmtDuration } from "@/lib/format";
 import { mapGeometry } from "@/lib/map/geometry";
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const route = await loadInfo(slug);
   if (!route) return {};
   const title = `Meteo traghetto ${route.origin} ${route.destination}: onde, vento e comfort`;
-  const description = `Previsione del mare per i traghetti ${route.origin} – ${route.destination}${route.companies.length ? ` (${route.companies.join(", ")})` : ""}: onda e vento ora per ora lungo la rotta, per ogni partenza dei prossimi giorni.`;
+  const description = `Previsione del mare per i traghetti ${route.origin} – ${route.destination}${route.companies.length ? ` (${route.companies.join(", ")})` : ""}: onda e vento ora per ora lungo la rotta, confronto dei prossimi giorni e calcolo su orario personalizzato.`;
   const url = absoluteUrl(`/rotte/${route.slug}`);
   return {
     title: { absolute: `${title} — Bollettino di Rotta` },
@@ -68,7 +69,8 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
   }
 
   const { route, sailings, updated_at, horizon_end } = forecast;
-  const observed = await getPunctuality(route.slug, route.duration_min);
+  const line = connection(slug)!;
+  const observed = line.kind==="ais" ? await getPunctuality(route.slug,route.duration_min) : [];
   const ships = [...new Set(observed.map((r) => shipName(r.ship_name)).filter((n) => n !== "Nave di linea"))];
   const url = absoluteUrl(`/rotte/${route.slug}`);
   const { checkpoints, ...routeMeta } = route;
@@ -87,7 +89,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
       "@context": "https://schema.org",
       "@type": "Dataset",
       name: `Previsioni meteo-marine — traghetto ${route.name}`,
-      description: `Altezza d'onda, periodo, vento e temperatura del mare su ${checkpoints.length} punti della rotta ${route.name}, all'ora di passaggio della nave, per le partenze dei prossimi giorni.`,
+      description: `Altezza d'onda, periodo e vento su ${checkpoints.length} punti della rotta ${route.name}, all'ora di passaggio della nave, per i prossimi giorni.`,
       url,
       inLanguage: "it",
       isAccessibleForFree: true,
@@ -108,7 +110,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
       variableMeasured: [
         { "@type": "PropertyValue", name: "Altezza d'onda significativa", unitCode: "MTR" },
         { "@type": "PropertyValue", name: "Velocità del vento a 10 m", unitCode: "KNT" },
-        { "@type": "PropertyValue", name: "Temperatura superficiale del mare", unitCode: "CEL" },
+        ...(line.kind==="ais" ? [{ "@type": "PropertyValue", name: "Temperatura superficiale del mare", unitCode: "CEL" }] : []),
       ],
     },
   ];
@@ -137,7 +139,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
             {route.origin} → {route.destination}
           </h1>
           <p className="tabular mt-1.5 text-sm text-ink-muted">
-            {Math.round(route.distance_nm)} miglia · circa {fmtDuration(route.duration_min)}
+            {Math.round(route.distance_nm)} miglia · {line.simulation ? "esempio" : "durata di riferimento"} {fmtDuration(route.duration_min)}
             {route.companies.length > 0 && <> · {route.companies.join(", ")}</>}
             {ships.length > 0 && <> · navi: {ships.join(", ")}</>}
           </p>
@@ -149,12 +151,12 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
         generated={forecast.generated}
         route={routeMeta}
         sailings={sailings}
-        geometry={mapGeometry(checkpoints)}
+        geometry={mapGeometry(checkpoints,line.corridor)}
         updatedAt={updated_at}
         horizonEnd={horizon_end}
       />
 
-      <Punctuality rows={observed} destination={route.destination} />
+      {line.kind==="ais" && <Punctuality rows={observed} destination={route.destination} />}
 
 
       <section className="mt-14 max-w-prose" aria-labelledby="leggere">
@@ -163,9 +165,8 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
         </h2>
         <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-ink-muted">
           <p>
-            La rotta è divisa in {checkpoints.length} punti. Per ogni partenza di linea si calcola l&apos;ora in cui la
-            nave passa da ciascun punto e si legge la previsione per quell&apos;ora e quel luogo: il mare a mezzanotte
-            al largo della Corsica, non quello in porto alla partenza.
+            La rotta è divisa in {checkpoints.length} punti. Per ogni orario si stima quando la
+            nave passerà in ogni punto, in proporzione alle miglia percorse. Per ogni passaggio si interpola la previsione fra le due ore più vicine.
           </p>
           <p>
             Il livello di comfort è quello del punto meno confortevole. Conta l&apos;altezza dell&apos;onda, ma anche quanto è ripida e
@@ -176,23 +177,24 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
             spiega i cinque livelli.
           </p>
           <p>
-            I dati vengono da più modelli del mare (Copernicus Marine e Open-Meteo), combinati e confrontati: vedi{" "}
+            {line.kind==="ais" ? "Confrontiamo i dati Copernicus Marine e Open-Meteo." :
+              "Onde ECMWF WAM, confronto con MFWAM e vento a 10 metri via Open-Meteo. Il percorso è indicativo."} Consulta{" "}
             <Link href="/fonti-dati" className="underline underline-offset-2">
               fonti e accuratezza
             </Link>
             . Non sostituiscono gli avvisi ufficiali né le decisioni della compagnia e del comandante.
           </p>
-          <p>
+          {line.kind==="ais" && <p>
             La posizione delle navi arriva dai segnali AIS che le navi stesse trasmettono, raccolti da ricevitori a terra
             (Open Waters AIS): l&apos;arrivo è stimato dalla velocità reale e dalla distanza che manca lungo la rotta, più
             il tempo di manovra in porto.
-          </p>
+          </p>}
         </div>
       </section>
 
       <Faq route={route} observed={observed} />
 
-      <Recommended />
+      {line.kind==="ais" && <Recommended />}
     </main>
   );
 }
@@ -206,6 +208,7 @@ const ORE = (min: number) => {
 /** Le domande che chi cerca questa traversata si fa davvero, con risposte dai dati della
  * rotta. Testo normale, senza dati strutturati: i risultati FAQ di Google sono stati ritirati. */
 function Faq({ route, observed }: { route: RouteForecast["route"]; observed: PunctualRow[] }) {
+  const line = connection(route.slug)!;
   const departures = habitualDepartures(route.slug);
   const punctual = summarize(observed);
   const where = `${route.origin} → ${route.destination}`;
@@ -218,8 +221,8 @@ function Faq({ route, observed }: { route: RouteForecast["route"]; observed: Pun
         <div>
           <dt className="font-medium">Quanto dura il traghetto {where}?</dt>
           <dd className="mt-1 text-ink-muted">
-            La rotta è lunga circa {Math.round(route.distance_nm)} miglia nautiche e la traversata dura di norma{" "}
-            {ORE(route.duration_min)}, dall&apos;ormeggio di partenza a quello di arrivo.
+            La rotta è lunga circa {Math.round(route.distance_nm)} miglia nautiche. La durata di riferimento è di{" "}
+            {ORE(route.duration_min)} e può cambiare in base alla corsa. Puoi indicare partenza e arrivo del tuo biglietto.
           </dd>
         </div>
         {departures.length > 0 && (
@@ -247,8 +250,8 @@ function Faq({ route, observed }: { route: RouteForecast["route"]; observed: Pun
         <div>
           <dt className="font-medium">Come sarà il mare stanotte?</dt>
           <dd className="mt-1 text-ink-muted">
-            In cima a questa pagina c&apos;è il livello di comfort per ogni partenza dei prossimi giorni, con onda e vento
-            lungo la rotta, ora per ora. Si aggiorna quattro volte al giorno.
+            Seleziona un orario o inserisci quello del biglietto per vedere le condizioni previste lungo il percorso.
+            {line.simulation && " Le ore proposte sono esempi e non confermano una partenza."}
           </dd>
         </div>
         <div>
@@ -258,14 +261,14 @@ function Faq({ route, observed }: { route: RouteForecast["route"]; observed: Pun
             &quot;Impegnativa&quot; conviene controllare gli avvisi della compagnia prima di partire.
           </dd>
         </div>
-        <div>
+        {line.kind==="ais" && <div>
           <dt className="font-medium">Posso vedere dov&apos;è la nave?</dt>
           <dd className="mt-1 text-ink-muted">
             Quando è disponibile un segnale AIS, puoi vedere la posizione della nave, l&apos;arrivo stimato e il
             ritardo rispetto all&apos;orario abituale. Dal telefono puoi anche installare il sito sulla schermata Home: se a bordo
             manca il segnale, si riapre con l&apos;ultima previsione scaricata.
           </dd>
-        </div>
+        </div>}
       </dl>
     </section>
   );

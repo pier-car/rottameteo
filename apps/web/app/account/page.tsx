@@ -53,7 +53,7 @@ export default function AccountPage() {
       <section className="panel mt-8 p-5 sm:p-8">
         <h2 className="text-xl font-bold">Avvisi di comfort</h2>
         <p className="mt-2 text-sm text-ink-muted">
-          Qui trovi la prima traversata prevista che raggiunge o supera la soglia scelta.
+          Per la linea Porto Torres–Genova trovi la prima traversata prevista che raggiunge o supera la soglia scelta.
           Gli avvisi si aggiornano quando apri la pagina. L’invio via email non è attivo.
         </p>
         <form className="mt-5 flex flex-wrap items-end gap-3" onSubmit={event => {
@@ -63,7 +63,7 @@ export default function AccountPage() {
         }}>
           <label className="text-sm">Rotta
             <select name="route" className="mt-1 block rounded-lg border border-border-strong px-3 py-3">
-              {ROUTES.map(r => <option value={r.slug} key={r.slug}>{r.origin} → {r.destination}</option>)}
+              {ROUTES.filter(r => r.kind === "ais").map(r => <option value={r.slug} key={r.slug}>{r.origin} → {r.destination}</option>)}
             </select>
           </label>
           <label className="text-sm">A partire da

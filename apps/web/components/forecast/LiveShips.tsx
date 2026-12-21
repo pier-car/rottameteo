@@ -10,9 +10,10 @@ import type { ShipOnRoute, ShipsResponse } from "@/lib/ships/types";
 const REFRESH_MS = 60_000;
 
 /** Navi della rotta, ricaricate ogni minuto finché la pagina è in vista. */
-export function useShips(slug: string): ShipsResponse | null {
+export function useShips(slug: string | null): ShipsResponse | null {
   const [result, setResult] = useState<{ slug: string; data: ShipsResponse } | null>(null);
   useEffect(() => {
+    if (!slug) return;
     let alive = true;
     let request = 0;
     const load = () => {

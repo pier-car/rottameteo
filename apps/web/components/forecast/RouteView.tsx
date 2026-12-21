@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import ProfileChart from "@/components/charts/ProfileChart";
 import type { MapGeometry, MapVessel } from "@/components/SeaMap";
 import { Icon } from "@/components/Icons";
-import { crossingPath } from "@/lib/forecast/board";
+import { WaveWindow } from "./WaveWindow";
+import { crossingPath, connection } from "@/lib/forecast/board";
 import { comfortColor } from "@/lib/comfort";
 import type { Crossing, Leg, RouteInfo, Sailing } from "@/lib/forecast/types";
 import { compass, fmtDuration, fmt0, fmt1, fmtDayTime, fmtTime, romeInputToIso, toRomeInputValue } from "@/lib/format";
@@ -32,7 +33,7 @@ function subscribeDeparture(cb: () => void) {
 }
 
 function readDeparture() {
-  return new URLSearchParams(window.location.search).get("partenza");
+  return window.location.search;
 }
 
 interface RouteViewProps {
@@ -53,61 +54,98 @@ const minuteNow = () => Math.floor(Date.now() / 60_000) * 60_000;
 
 export default function RouteView({ route, sailings, geometry, updatedAt, horizonEnd, generated }: RouteViewProps) {
   const nowMs = useSyncExternalStore(subscribeMinute, minuteNow, () => generated);
-  const chosen = useSyncExternalStore(subscribeDeparture, readDeparture, () => null);
+  const query = useSyncExternalStore(subscribeDeparture, readDeparture, () => "");
+  const params = new URLSearchParams(query);
+  const chosen = params.get("partenza");
+  const duration = params.get("durata");
+  const line = connection(route.slug)!;
+  const observed = line.kind==="ais";
   const [result, setResult] = useState<{ key: string; data: Crossing | null } | null>(null);
   const [selectedLeg, setSelectedLeg] = useState<number | null>(null);
   const [invalid, setInvalid] = useState(false);
-  const shipsData = useShips(route.slug);
+  const shipsData = useShips(observed ? route.slug : null);
   const visible = useMemo(
     () => sailings.filter(s => Date.parse(s.crossing.arrival) > nowMs), [sailings, nowMs],
   );
   const upcoming = useMemo(
     () => visible.filter(s => Date.parse(s.crossing.departure) > nowMs), [visible, nowMs],
   );
-  const sailing = chosen ? visible.find(s => s.crossing.departure === chosen) : upcoming[0] ?? visible[0];
+  const sailing = chosen ? visible.find(s => s.crossing.departure === chosen && (duration===null || +duration===s.crossing.duration_min)) : upcoming[0] ?? visible[0];
   const summary = useMemo(() => weekSummary(upcoming), [upcoming]);
   const custom = !!chosen && !sailing;
-  const key = custom ? `${route.slug}:${chosen}` : "";
+  const key = custom ? `${route.slug}:${chosen}:${duration}` : "";
   const requested = custom ? chosen : null;
   useEffect(() => {
     if (!requested) return;
     const controller = new AbortController();
     const params = new URLSearchParams({ rotta: route.slug, partenza: requested });
+    if (duration != null) params.set("durata",duration);
     fetch(`/api/traversata?${params}`, { signal: controller.signal })
       .then(async res => res.ok ? await res.json() as Crossing : null)
       .then(data => { if (!controller.signal.aborted) setResult({ key, data }); })
       .catch(() => { if (!controller.signal.aborted) setResult({ key, data: null }); });
     return () => controller.abort();
-  }, [requested, key, route.slug]);
+  }, [requested, key, route.slug, duration]);
 
   const crossing = sailing?.crossing ?? (custom && result?.key === key ? result.data : null);
-  function choose(iso?: string) {
+  function choose(iso?: string, minutes?: number) {
     setSelectedLeg(null);
     setInvalid(false);
-    window.history.replaceState(null, "", crossingPath(route.slug, iso));
+    window.history.replaceState(null, "", crossingPath(route.slug, iso, minutes));
     window.dispatchEvent(new Event("departure-change"));
   }
+
+  const defaultStart = crossing?.departure ?? new Date(Math.ceil(generated/3600000)*3600000).toISOString();
+  const ticket = (
+    <details className="panel ticket group p-5 sm:p-6" open={custom || !crossing || line.simulation}>
+      <summary className="cursor-pointer text-sm font-bold text-accent">{line.simulation ? "Inserisci gli orari del biglietto" : "La nave parte a un altro orario?"}</summary>
+      <p className="mt-3 text-sm text-ink-muted">Usa data e ora italiane. Se lasci vuoto l’arrivo, stimiamo una durata di {fmtDuration(crossing?.duration_min ?? route.duration_min)}.</p>
+      <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={event => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const iso = romeInputToIso(String(data.get("departure")));
+        const arrival = String(data.get("arrival") ?? "");
+        const end = arrival ? romeInputToIso(arrival) : null;
+        const minutes = iso && end ? (Date.parse(end)-Date.parse(iso))/60000 : crossing?.duration_min ?? route.duration_min;
+        if (!iso || (arrival && !end) || minutes<180 || minutes>1440) { setInvalid(true); return; }
+        choose(iso,minutes);
+      }}>
+        <label>Partenza<input type="datetime-local" required name="departure" key={defaultStart}
+          defaultValue={toRomeInputValue(defaultStart)}
+          className="tabular rounded-lg border border-border-strong bg-surface px-2 py-2 text-ink" /></label>
+        <label>Arrivo facoltativo<input type="datetime-local" name="arrival" key={crossing?.arrival}
+          defaultValue={custom && crossing && duration ? toRomeInputValue(crossing.arrival) : ""}
+          className="tabular rounded-lg border border-border-strong bg-surface px-2 py-2 text-ink" /></label>
+        <button className="rounded-lg bg-accent px-4 py-2 font-semibold text-white">Ricalcola</button>
+      </form>
+      {invalid && <p role="alert" className="mt-2 text-sm text-status-serious">Verifica data, ora e cambio d’ora. La durata deve essere tra 3 e 24 ore.</p>}
+      {custom && <button onClick={() => choose()} className="action mt-3">Torna alle partenze</button>}
+    </details>
+  );
 
   if (!crossing) {
     const loading = custom && result?.key !== key;
     return (
-      <section role="status" className="panel mt-8 p-6 text-ink-muted">
-        {loading ? "Calcolo la traversata…" : custom
-          ? "Orario non disponibile o fuori dall’intervallo di previsione."
-          : "Nessuna previsione disponibile per i prossimi giorni."}
-        {custom && <button className="action ml-3" onClick={() => choose()}>Torna alle partenze</button>}
-      </section>
+      <div className="mt-6 grid gap-4">
+        <p role="status">{loading ? "Calcolo la traversata…" : custom
+          ? "Orario fuori dall’intervallo o previsione non disponibile. Scegli una partenza nei prossimi sette giorni."
+          : "Nessuna corsa in calendario nei prossimi sette giorni. Puoi calcolare il meteo con gli orari del biglietto."}</p>
+        {!loading && ticket}
+        <a className="action" href={line.source}>Verifica gli orari su {line.company}</a>
+        <Link className="action" href={crossingPath(line.opposite)}>Inverti rotta</Link>
+      </div>
     );
   }
 
   const legs = crossing.legs;
   const depMs = new Date(crossing.departure).getTime();
+  const partialWind = legs.some(l=>l.wind_kn==null);
   const arrMs = new Date(crossing.arrival).getTime();
   const live = nowMs != null && nowMs >= depMs && nowMs <= arrMs;
-  const vessels = live ? mapVessels(geometry, shipsData).filter(v =>
-    !v.departure || v.departure === crossing.departure || custom
+  const vessels = live && !custom ? mapVessels(geometry, shipsData).filter(v =>
+    !v.departure || v.departure === crossing.departure
   ) : [];
-  const nowPos = live && !shipsData?.ships.some(s => s.status === "in_port" && s.sailing_departure === crossing.departure) ? positionAt(crossing, nowMs) : null;
+  const nowPos = observed && live && !custom && !shipsData?.ships.some(s => s.status === "in_port" && s.sailing_departure === crossing.departure) ? positionAt(crossing, nowMs) : null;
   // Con una nave vera sulla carta, la stima dall'orario non serve.
   const ship = shipPosition(geometry, legs, selectedLeg, vessels.length ? null : nowPos);
   const worst = worstLeg(crossing);
@@ -117,13 +155,19 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
   return (
     <>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm text-ink-muted">
-        <p>Orari abituali in Italia · <a className="underline underline-offset-2" href="https://www.tirrenia.it/traghetti-sardegna/genova-porto-torres/">Verifica con Tirrenia</a></p>
+        <p>{line.simulation ? "Simulazione" : observed ? "Orari abituali" : "Calendario indicativo"} · ora italiana · <a className="underline underline-offset-2" href={line.source}>Verifica su {line.company}</a></p>
         {route.opposite_slug && (
-          <Link className="action" href={crossingPath(route.opposite_slug, crossing.departure)}>
+          <Link className="action" href={crossingPath(route.opposite_slug, observed || line.simulation ? crossing.departure : undefined, custom && (observed || line.simulation) ? crossing.duration_min : undefined)}>
             <Icon name="swap" size={18} /> Inverti rotta
           </Link>
         )}
       </div>
+      {!observed && <p className="route-note">
+        {line.simulation && <strong>{line.kind==="seasonal" ? "Linea stagionale. " : ""}Orari di esempio. Nessuna corsa confermata. </strong>}
+        {line.kind==="direct" && <strong>Solo viaggi diretti, senza scalo ad Arbatax. </strong>}
+        Percorso indicativo{line.kind==="seasonal" ? " a est della Corsica" : ""}. Onde ECMWF e confronto con MFWAM.
+      </p>}
+      {line.simulation && <div className="mt-4">{ticket}</div>}
       {isStale && <p role="status" className="mt-4 font-semibold text-status-serious">Aggiornamento in ritardo. Ultimi dati del {fmtDayTime(updatedAt)}.</p>}
       <section aria-label="Partenze" className="-mx-5 mt-4 sm:mx-0">
         <ul className="departure-tabs flex snap-x gap-2 overflow-x-auto px-5 pb-2 sm:px-0">
@@ -131,7 +175,7 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
             const c = s.crossing;
             const w = worstLeg(c);
             const selected = !custom && s === sailing;
-            const isLive = nowMs != null && nowMs >= new Date(c.departure).getTime();
+            const isLive = !line.simulation && nowMs != null && nowMs >= new Date(c.departure).getTime();
             return (
               <li key={c.departure} className="snap-start">
                 <button
@@ -164,10 +208,10 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
         </ul>
       </section>
 
-      {summary && !custom && (
+      {summary && !isStale && !custom && (
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-muted">
           <span className="text-ink">
-            Più tranquilla tra le prossime partenze: {dayLabel(summary.best.crossing.departure, nowMs)}{" "}
+            {line.simulation ? "Scenario più tranquillo" : "Partenza più tranquilla"} · {dayLabel(summary.best.crossing.departure, nowMs)}{" "}
             {fmtTime(summary.best.crossing.departure)}
           </span>
           {" "}({worstLeg(summary.best.crossing)?.comfort_label?.toLowerCase()}, onda fino a{" "}
@@ -199,7 +243,7 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
             }
           >
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
-              {live && (
+              {live && !custom && !line.simulation && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">
                   <span className="h-1.5 w-1.5 rounded-full bg-accent" /> {vessels.length ? "Segnale AIS" : "In viaggio secondo l’orario"}
                 </span>
@@ -222,8 +266,9 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
                 <div className="mt-4">
                   <ShareButton
                     title={`Meteo traghetto ${route.name}`}
-                    text={`${route.name}, ${fmtDayTime(crossing.departure)}: ${worst.comfort_label}. Onda fino a ${fmt1(maxOf(legs, (l) => l.wave_height))} m, vento fino a ${fmtKn(maxOf(legs, (l) => l.wind_kn))} nodi.`}
-                    path={crossingPath(route.slug, crossing.departure)}
+                    text={`${line.simulation || custom ? "Simulazione · " : ""}${route.name}, ${fmtDayTime(crossing.departure)} · ${worst.comfort_label}. Onda significativa fino a ${fmt1(maxOf(legs, l=>l.wave_height))} m. Tratto meno confortevole verso le ${fmtTime(worst.eta)}. ${observed ? "" : "Percorso indicativo. "}Apri la previsione aggiornata.`}
+                    key={crossing.departure+":"+crossing.duration_min}
+                    path={crossingPath(route.slug, crossing.departure, custom ? crossing.duration_min : undefined)}
                   />
                 </div>
                 {level != null && <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">{TIPS[level]}</p>}
@@ -231,16 +276,18 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
                 <dl className="mt-6 grid grid-cols-3 gap-3 border-t border-border pt-5">
                   <Stat label="Onda max" value={fmt1(maxOf(legs, (l) => l.wave_height))} unit="m" />
                   <Stat
-                    label="Vento max"
+                    label={partialWind ? "Vento · dati parziali" : "Vento max"}
                     value={fmtKn(maxOf(legs, (l) => l.wind_kn))}
                     unit="nodi"
                     hint={`raffiche ${fmtKn(maxOf(legs, (l) => l.gusts_kn))} kn`}
                   />
-                  <Stat label="Temperatura media del mare" value={fmt1(meanOf(legs, (l) => l.sea_temperature))} unit="°C" />
+                  {observed ? <Stat label="Temperatura media del mare" value={fmt1(meanOf(legs, (l) => l.sea_temperature))} unit="°C" />
+                    : <Stat label="Periodo nel tratto critico" value={fmt1(worst.wave_period)} unit="s" />}
                 </dl>
 
+                <WaveWindow crossing={crossing} />
                 {worst.approx_km != null && <p className="mt-4 text-sm text-ink-muted">
-                  Il punto meno confortevole è vicino alla costa. La cella di riferimento dista circa {fmt0(worst.approx_km)} km.
+                  Nel punto meno confortevole la cella di riferimento dista circa {fmt0(worst.approx_km)} km.
                 </p>}
                 {crossing.confidence && (
                   <p className="mt-5 flex items-start gap-2.5 text-sm">
@@ -266,7 +313,7 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
 
         {/* Carta: subito dopo il verdetto su telefono, fissa a destra su schermo largo. */}
           <section aria-label="Carta della rotta" className="panel overflow-hidden lg:sticky lg:top-20 lg:col-start-2 lg:row-span-4 lg:row-start-1">
-            <div className="aspect-[4/5] w-full bg-[#081520]">
+            <div className="w-full bg-[#081520]" style={{aspectRatio: geometry.width+"/"+geometry.height}}>
               <SeaMap
                 geometry={geometry}
                 legs={legs}
@@ -294,28 +341,10 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
             </div>
           </section>
 
-          <div className="min-w-0 lg:col-start-1">
-            <details className="panel group p-5 sm:p-6" open={custom}>
-              <summary className="cursor-pointer text-sm font-bold text-accent">La nave parte a un altro orario?</summary>
-              <p className="mt-3 text-sm text-ink-muted">Inserisci l’orario italiano del biglietto o quello effettivo. Ricalcoliamo tutti i passaggi.</p>
-              <form className="mt-3 flex flex-wrap gap-3" onSubmit={event => {
-                event.preventDefault();
-                const value = new FormData(event.currentTarget).get("departure");
-                const iso = typeof value === "string" && romeInputToIso(value);
-                if (!iso) { setInvalid(true); return; }
-                choose(iso);
-              }}>
-                <input type="datetime-local" required name="departure" key={crossing.departure}
-                  defaultValue={toRomeInputValue(crossing.departure)}
-                  className="tabular min-w-0 rounded-lg border border-border-strong bg-surface px-3 py-2 text-ink"
-                  aria-label="Orario di partenza" />
-                <button className="rounded-lg bg-accent px-4 py-2 font-semibold text-white">Ricalcola</button>
-              </form>
-              {invalid && <p role="alert" className="mt-2 text-sm text-status-serious">Ora non valida o ambigua in Italia. Scegli un altro orario.</p>}
-              {custom && <button onClick={() => choose()} className="action mt-3">Torna alle partenze</button>}
-            </details>
-            <LiveShips data={shipsData} origin={route.origin} destination={route.destination} />
-          </div>
+          {!line.simulation && <div className="min-w-0 lg:col-start-1">
+            {ticket}
+            {observed && <LiveShips data={shipsData} origin={route.origin} destination={route.destination} />}
+          </div>}
           {/* Ora per ora */}
           <section aria-labelledby="ora-per-ora" className="panel min-w-0 overflow-hidden lg:col-start-1">
             <div className="flex items-baseline justify-between px-5 pt-5 sm:px-6">
@@ -394,7 +423,7 @@ export default function RouteView({ route, sailings, geometry, updatedAt, horizo
 
       {updatedAt && (
         <p className="mt-6 text-xs text-ink-muted">
-          Previsioni aggiornate {fmtDayTime(updatedAt)} · {route.distance_nm.toLocaleString("it-IT")} miglia, durata
+          {observed ? "Previsioni aggiornate" : "Dati acquisiti"} {fmtDayTime(updatedAt)} · {route.distance_nm.toLocaleString("it-IT")} miglia, durata
           considerata {fmtDuration(crossing.duration_min)}.
         </p>
       )}

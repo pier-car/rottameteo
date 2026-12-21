@@ -111,3 +111,14 @@ export function punctualSentence(s: PunctualSummary, destination: string): strin
   // Con pochi viaggi e risultati misti una "media" direbbe poco: si contano solo i puntuali.
   return `Negli ultimi ${k} viaggi la nave è arrivata a ${destination} in orario ${times} su ${k}${k >= 4 ? usual : ""}.`;
 }
+
+/** Errore assoluto della stima di durata, a partire dalla partenza osservata.
+ * Non confondere gli scostamenti di orario con gli errori delle onde previste. */
+export function durationError(rows: PunctualRow[]) {
+  const errors = rows.flatMap(r=>{
+    if (!r.scheduled_arrival || !r.scheduled_departure) return [];
+    const planned = (Date.parse(r.scheduled_arrival)-Date.parse(r.scheduled_departure))/60000;
+    return planned>0 && r.duration_min>0 ? [Math.abs(r.duration_min-planned)] : [];
+  });
+  return errors.length ? {n:errors.length, mae:Math.round(errors.reduce((a,b)=>a+b,0)/errors.length)} : null;
+}

@@ -16,7 +16,7 @@ interface Props {
 
 export default function NextSailingCard({ route, trip, now }: Props) {
   const { slug, origin, destination } = route;
-  const ais = useShips(slug);
+  const ais = useShips(route.kind==="ais" ? slug : null);
   const underway = ais?.ships.find(s => s.status === "underway");
 
   return (
@@ -30,7 +30,7 @@ export default function NextSailingCard({ route, trip, now }: Props) {
           <>
             <p className="sailing-time"><Icon name="calendar" size={16} />
               {dayLabel(trip.departure, now)} · {fmtTime(trip.departure)} – {fmtTime(trip.arrival)}
-              <span>({fmtDay(trip.arrival)})</span>
+              <span>({fmtDay(trip.arrival)})</span>{route.simulation && " · Esempio"}
             </p>
             <div className="conditions">
               <div>
@@ -49,7 +49,7 @@ export default function NextSailingCard({ route, trip, now }: Props) {
               </div>
             </div>
           </>
-        ) : <p className="mt-4 text-ink-muted">Nessuna previsione disponibile. Apri la rotta per i dettagli.</p>}
+        ) : <p className="mt-4 text-ink-muted">Nessuna data disponibile. Apri la rotta per calcolare il tuo viaggio.</p>}
       </Link>
       {underway && ais && (
         <div className="border-t border-border px-6 py-3 text-xs text-ink-muted">

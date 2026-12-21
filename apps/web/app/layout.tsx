@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     template: "%s — Bollettino di Rotta",
   },
   description:
-    "Previsioni meteo-marine lungo la rotta reale dei traghetti da e per la Sardegna: onde, vento e temperatura calcolati su più punti, all'ora in cui la nave ci passa.",
+    "Previsioni meteo-marine lungo le rotte dei traghetti da e per la Sardegna: onde, vento e comfort stimati su più punti, all'ora in cui la nave ci passa.",
   openGraph: { siteName: "Bollettino di Rotta", locale: "it_IT", type: "website" },
 };
 

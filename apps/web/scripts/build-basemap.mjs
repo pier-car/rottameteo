@@ -48,3 +48,21 @@ export const BASEMAP = {
 `;
 writeFileSync(new URL("../lib/map/basemap.ts", import.meta.url), out);
 console.log("basemap:", (d.length / 1024).toFixed(1), "KB di path");
+
+// Carte delle tratte indicative. Si conserva solo la costa nel riquadro di
+// ogni linea, in modo da non spedire l'atlante mondiale al browser.
+const corridors = JSON.parse(readFileSync(new URL("../data/percorsi.json", import.meta.url), "utf8"));
+const maps = {};
+for (const [slug, points] of Object.entries(corridors)) {
+  const coordinates = points.map(([,lat,lon]) => [lon,lat]);
+  const box = { type: "MultiPoint", coordinates };
+  const extent = geoPath(geoMercator()).bounds(box);
+  const wide = extent[1][0] - extent[0][0] > extent[1][1] - extent[0][1];
+  const width = wide ? 640 : 560;
+  const height = wide ? 470 : 700;
+  const proj = geoMercator().fitExtent([[65,65],[width-65,height-65]], box)
+    .clipExtent([[-2,-2],[width+2,height+2]]);
+  const coast = geoPath(proj).digits(1)(land);
+  maps[slug] = {width,height,scale:proj.scale(),translate:proj.translate(),land:coast};
+}
+writeFileSync(new URL("../lib/map/coasts.json", import.meta.url), JSON.stringify(maps, null, 2)+"\n");

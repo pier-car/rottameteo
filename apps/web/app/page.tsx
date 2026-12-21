@@ -17,9 +17,9 @@ export default async function Home() {
       <section className="hero">
         <Image src="/traversata.webp" alt="" fill preload unoptimized />
         <div className="wrap">
-          <p className="eyebrow">Traghetti Sardegna e Liguria</p>
+          <p className="eyebrow">Traghetti da e per la Sardegna</p>
           <h1>Che mare troverai<br />in traghetto?</h1>
-          <p className="intro">Onde, vento e comfort lungo la rotta tra Porto Torres e Genova, all’ora in cui passerai in ogni punto.</p>
+          <p className="intro">Confronta i giorni, scegli la traversata e scopri dove e quando sentirai di più le onde.</p>
         </div>
       </section>
 
@@ -40,8 +40,8 @@ export default async function Home() {
           <div className="grid gap-8 sm:grid-cols-3">
             <div>
               <Icon name="route" size={28} />
-              <h3>Nove punti lungo la rotta</h3>
-              <p>Le tracce dei traghetti indicano il percorso abituale, a est dell’Asinara e al largo della Corsica.</p>
+              <h3>Il percorso della nave</h3>
+              <p>Usiamo le tracce delle navi tra Porto Torres e Genova e percorsi indicativi sulle altre sette linee.</p>
               <Link href="/chi-siamo">La storia del progetto</Link>
             </div>
             <div>
