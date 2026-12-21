@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     outputs:
       ready: ${{ steps.edition.outputs.ready }}
@@ -79,7 +79,7 @@ jobs:
       github.event_name == 'schedule' && github.ref == 'refs/heads/main' &&
       github.run_attempt == 1 && needs.preview.outputs.ready == 'true' &&
       (vars.IG_FORMAT == 'carosello' || vars.IG_FORMAT == 'reel')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
