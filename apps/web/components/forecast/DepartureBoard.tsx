@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Reels from "@/components/Reels";
 import { useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/Icons";
 import { comfortColor } from "@/lib/comfort";
@@ -230,6 +231,7 @@ export default function DepartureBoard({ routes, generated, compare = false }: P
           </Link>
         </p>
       )}
+      {!compare && <Reels />}
       <section id="tutte" className="catalog">
         <div className="board-heading">
           <h2>Tutte le rotte</h2>

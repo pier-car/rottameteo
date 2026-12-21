@@ -1,0 +1,104 @@
+name: Instagram · Bollettino di Rotta
+
+on:
+  schedule:
+    # Ogni giorno alle 15.15 in inverno e alle 16.15 in estate (ora italiana).
+    - cron: "15 14 * * *"
+  workflow_dispatch: {}
+  pull_request:
+    paths: ["social/**", ".github/workflows/instagram.yml", "apps/web/app/api/bollettino/**"]
+  push:
+    branches: [main]
+    paths: ["social/**", ".github/workflows/instagram.yml", "apps/web/app/api/bollettino/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: social-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      ready: ${{ steps.edition.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verifica selezione e pubblicazione simulata
+        run: python -m unittest discover -s social -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Installa font e strumenti di esportazione
+        run: |
+          npm ci --prefix apps/web --ignore-scripts --no-audit --no-fund
+          pip install -r social/requirements.txt
+          python -m playwright install --with-deps chromium --only-shell
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+      - name: Prova rendering senza dati esterni
+        run: python social/smoke.py
+      - name: Attendi il deploy del sito
+        if: github.event_name == 'push'
+        run: curl --fail --silent --show-error --retry 8 --retry-delay 15 --retry-all-errors --max-time 50 --output /dev/null https://bollettinodirotta.it/api/bollettino
+      - name: Prepara carosello, Reel e didascalie
+        id: edition
+        if: github.event_name != 'pull_request'
+        run: python social/generate.py
+      - name: Aggiorna il video a tempo sul sito
+        if: >-
+          steps.edition.outputs.ready == 'true' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' || github.event_name == 'push')
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          IG_FORMAT: ${{ vars.IG_FORMAT }}
+        run: node apps/web/scripts/store-reel.mjs
+      - uses: actions/upload-artifact@v4
+        if: steps.edition.outputs.ready == 'true'
+        with:
+          name: bollettino-instagram
+          path: social/output/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: preview
+    # Né i push né i lanci manuali pubblicano, anche con le credenziali configurate.
+    if: >-
+      github.event_name == 'schedule' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && needs.preview.outputs.ready == 'true' &&
+      (vars.IG_FORMAT == 'carosello' || vars.IG_FORMAT == 'reel')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: bollettino-instagram
+          path: social/output
+      - name: Verifica profilo e dati, poi invia una sola edizione
+        env:
+          IG_FORMAT: ${{ vars.IG_FORMAT }}
+          IG_USERNAME: ${{ vars.IG_USERNAME }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: python social/publish.py

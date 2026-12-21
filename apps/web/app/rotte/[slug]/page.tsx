@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import Punctuality from "@/components/forecast/Punctuality";
 import RouteView from "@/components/forecast/RouteView";
 import Recommended from "@/components/Recommended";
+import Reels from "@/components/Reels";
 import type { RouteForecast } from "@/lib/forecast/types";
 import { punctualSentence, type PunctualRow, shipName, summarize } from "@/lib/forecast/punctuality";
 import { operatorPath, operators, routeMetadata, routeSummary } from "@/lib/forecast/presentation";
@@ -151,6 +152,7 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
       />
 
       {line.kind==="ais" && <Punctuality rows={observed} destination={route.destination} />}
+      <Reels key={slug} slug={slug} />
 
 
       <section className="mt-14 max-w-prose" aria-labelledby="leggere">
