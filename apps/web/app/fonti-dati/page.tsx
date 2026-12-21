@@ -22,7 +22,7 @@ export default function FontiDatiPage() {
           <strong>Copernicus Marine Service</strong>, prodotto{" "}
           <code className="tabular break-all">MEDSEA_ANALYSISFORECAST_WAV_006_017</code>: il modello
           d&apos;onda ufficiale europeo per il Mediterraneo. Risoluzione di circa 4,6 km, dati
-          orari, previsione a dieci giorni, con dati satellitari assimilati. È la fonte principale.
+          orari, previsione a dieci giorni, con dati satellitari assimilati. È la fonte principale della Porto Torres–Genova.
         </p>
         <p>
           <strong>Open-Meteo</strong>, API Marine: altri modelli d&apos;onda, ECMWF WAM, MFWAM e DWD
@@ -55,15 +55,14 @@ export default function FontiDatiPage() {
         <p>
           I ricevitori sono in gran parte di volontari, quindi la copertura non è uniforme: è buona
           nei porti e lungo la rotta Porto Torres–Genova, scarsa o assente in altre zone (per esempio
-          davanti a Olbia). È il motivo per cui per ora il sito pubblica solo le rotte che si possono
-          misurare e controllare con dati veri.
+          davanti a Olbia). Puntualità e posizione AIS sulla carta sono disponibili solo fra Genova e Porto Torres.
         </p>
       </section>
 
       <section>
         <h2>Partenze, arrivi e ritardi</h2>
         <p>
-          Quattro volte al giorno il sito guarda le tracce AIS delle navi passeggeri passate dai porti
+          Sulla Porto Torres–Genova, quattro volte al giorno il sito guarda le tracce AIS delle navi passeggeri passate dai porti
           della rotta e registra ogni traversata completa: la partenza è l&apos;ultima posizione ferma in
           porto, l&apos;arrivo la prima posizione ferma nel porto d&apos;arrivo. Con un punto ogni cinque
           minuti questi orari sono giusti entro una decina di minuti. Conserviamo il nome e il codice MMSI della nave, gli orari, la durata e, quando disponibili, i dati di mare e vento della traversata.
@@ -90,7 +89,7 @@ export default function FontiDatiPage() {
       <section>
         <h2>Come si arriva al numero che vedi</h2>
         <p>
-          Per ogni punto della rotta e per ogni ora i modelli d&apos;onda vengono combinati con una
+          Tra Porto Torres e Genova, per ogni punto e per ogni ora i modelli d&apos;onda vengono combinati con una
           media pesata. I pesi di partenza sono 0,50 per Copernicus, 0,30 per ECMWF, 0,20 per MFWAM e
           0,15 per DWD EWAM, quest&apos;ultimo solo entro 92 ore. Sono pesi scelti a monte, in base
           alla qualità dichiarata dei modelli, e non ancora tarati su misure reali: se una fonte manca
@@ -102,16 +101,23 @@ export default function FontiDatiPage() {
           Nei grafici, la fascia chiara attorno all&apos;onda mostra il minimo e il massimo fra i modelli.
         </p>
         <p>
-          I dati si aggiornano quattro volte al giorno, circa ogni sei ore. La data
+          Su questa linea i dati si aggiornano quattro volte al giorno, circa ogni sei ore. La data
           dell&apos;ultimo aggiornamento è scritta sulla pagina di ogni rotta.
         </p>
       </section>
 
       <section>
+        <h2>Le altre sette linee</h2>
+        <p>Usiamo percorsi indicativi, controllati rispetto alla costa Natural Earth. Le compagnie possono seguire un itinerario diverso. Tra Olbia e Genova simuliamo il passaggio a est della Corsica. Fra Cagliari e Civitavecchia consideriamo soltanto le corse dirette.</p>
+        <p>Da <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo Marine</a> leggiamo altezza, direzione e periodo di picco ECMWF WAM. Confrontiamo l’altezza con Météo-France MFWAM. Vento e raffiche provengono dal modello atmosferico di Open-Meteo. Le risposte sono riutilizzate per tre ore. L’ora indicata è quella di acquisizione, distinta dall’ora di emissione del modello.</p>
+        <p>Su queste tratte la confidenza è al massimo media. È bassa se manca il confronto, se lo scarto fra i modelli supera il 30% dell’altezza ECMWF (con riferimento minimo di un metro) oppure oltre cinque giorni. La fascia fra i modelli esprime il loro disaccordo e non quantifica l’errore rispetto al mare osservato.</p>
+        <p>Abbiamo consultato gli orari delle compagnie il 21 dicembre 2026. Per Livorno, Napoli, Palermo, Barcellona e la linea diretta Cagliari–Civitavecchia mostriamo le corse in calendario di Grimaldi Lines. La disponibilità va verificata sul sito della compagnia. Su Olbia–Genova e Olbia–Civitavecchia mostriamo scenari alla stessa ora per confrontare il meteo di giorni diversi.</p>
+      </section>
+
+      <section>
         <h2>La rotta</h2>
         <p>
-          I punti di previsione non stanno su una linea retta fra i porti: seguono il percorso che le
-          navi fanno davvero. Sulla Porto Torres – Genova sono ricavati dalle tracce AIS di 14
+          Sulla Porto Torres – Genova i punti di previsione sono ricavati dalle tracce AIS di 14
           traversate di linea di fine novembre e inizio dicembre 2026, che passano a est
           dell&apos;Asinara e a 6-15 miglia dalla costa occidentale della Corsica, entro 1-2 miglia
           l&apos;una dall&apos;altra. La rotta è lunga circa 212 miglia. Ogni punto è verificato
@@ -122,7 +128,7 @@ export default function FontiDatiPage() {
       <section>
         <h2>Confidenza</h2>
         <p>
-          Il grado dipende da quanto i modelli differiscono fra loro sull&apos;altezza d&apos;onda,
+          Sulla Porto Torres–Genova il grado dipende da quanto i modelli differiscono fra loro sull&apos;altezza d&apos;onda,
           rispetto all&apos;onda prevista e comunque ad almeno un metro: con mare calmo una differenza di
           pochi centimetri non rende incerta la previsione. Sotto il 15% è alta, fra 15% e 30% media,
           sopra bassa. Una sola fonte disponibile abbassa la confidenza, così come un orizzonte oltre
@@ -145,7 +151,7 @@ export default function FontiDatiPage() {
           Sono previsioni numeriche: il margine di errore esiste e cresce con i giorni. I modelli
           hanno risoluzione di qualche chilometro e non vedono le condizioni locali strette vicino ai
           porti o fra le isole. Gli orari di passaggio sono stimati dall&apos;orario di partenza di
-          linea e da una durata tipica di 11 ore, non dalla posizione reale della nave. L&apos;indice di comfort è una stima, non una misura del
+          linea e dalla durata della corsa o dagli orari che hai inserito. La nave può variare velocità e percorso. L&apos;indice di comfort è una stima, non una misura del
           malessere a bordo. Per decidere, usa il sito insieme agli avvisi ufficiali e alle
           comunicazioni della compagnia.
         </p>

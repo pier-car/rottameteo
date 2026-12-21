@@ -1,6 +1,8 @@
-/** Orari di linea da data/orari.json: solo dati inseriti a mano, mai inventati. */
+/** Orari abituali, calendari per data e scenari di confronto in ora italiana. */
 
-import orari from "@/data/orari.json";
+import orari from "../../data/orari.json" with { type: "json" };
+import { localTimes } from "./timetables.ts";
+import { connection } from "./board.ts";
 
 interface Corsa {
   rotta: string;
@@ -64,6 +66,18 @@ export function upcomingDepartures(slug: string, fromMs: number, days: number): 
     const day = new Date(dayMs);
     const weekday = (day.getUTCDay() + 6) % 7;
     const iso = day.toISOString().slice(0, 10);
+    for (const slot of localTimes(slug, iso)) {
+      const [dep, arr] = slot.split("-");
+      const [h,m] = dep.split(":").map(Number);
+      const [ah,am] = arr.split(":").map(Number);
+      const ms = romeToUtcMs(day.getUTCFullYear(),day.getUTCMonth()+1,day.getUTCDate(),h,m);
+      if (ms < fromMs || ms > fromMs + days * 86_400_000) continue;
+      const arrivalDay = new Date(dayMs + (arr < dep ? 86_400_000 : 0));
+      const end = romeToUtcMs(arrivalDay.getUTCFullYear(),arrivalDay.getUTCMonth()+1,arrivalDay.getUTCDate(),ah,am);
+      const line = connection(slug)!;
+      byTime.set(ms, { departureMs: ms, durationMin: (end-ms)/60_000,
+        companies: line.simulation ? [] : [line.company], ships: [] });
+    }
     for (const c of CORSE) {
       if (c.rotta !== slug || !c.giorni.includes(weekday)) continue;
       if ((c.valido_dal && iso < c.valido_dal) || (c.valido_al && iso > c.valido_al)) continue;

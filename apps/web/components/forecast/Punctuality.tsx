@@ -1,4 +1,4 @@
-import { delayLabel, punctualSentence, type PunctualRow, shipName, summarize } from "@/lib/forecast/punctuality";
+import { durationError, delayLabel, punctualSentence, type PunctualRow, shipName, summarize } from "@/lib/forecast/punctuality";
 import { fmtDay, fmtTime } from "@/lib/format";
 import { comfortColor } from "@/lib/comfort";
 
@@ -19,6 +19,7 @@ function delayColor(min: number | null): string | undefined {
 /** Partenze e arrivi reali dei giorni scorsi, dai segnali AIS delle navi. */
 export default function Punctuality({ rows, destination }: Props) {
   const s = summarize(rows);
+  const error = durationError(rows);
   return (
     <section aria-labelledby="puntualita" className="panel mt-8 p-5 sm:p-6">
       <h2 id="puntualita" className="text-lg font-semibold tracking-tight">
@@ -31,6 +32,11 @@ export default function Punctuality({ rows, destination }: Props) {
       ) : (
         <>
           <p className="mt-2 text-[15px] leading-relaxed">{punctualSentence(s, destination)}</p>
+          {error && <div className="route-note">
+            <strong>Durata stimata e durata reale</strong>
+            <p>Scarto assoluto medio di {error.mae} min su {error.n} {error.n===1 ? "traversata osservata" : "traversate osservate"} negli ultimi 10 giorni.</p>
+            <p className="mt-1 text-xs text-ink-muted">Confrontiamo il tempo di viaggio misurato via AIS con la durata abituale, a partire dall’uscita effettiva. Lo scarto riguarda i tempi e non misura la precisione delle onde.</p>
+          </div>}
           <ul className="mt-4 divide-y divide-border">
             {rows.map((r) => (
               <li key={`${r.mmsi}-${r.departed_at}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">

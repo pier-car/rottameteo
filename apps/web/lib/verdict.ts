@@ -12,9 +12,9 @@ export const TIPS: Record<number, string> = {
 };
 
 export const CONFIDENCE_COPY: Record<Confidence, { title: string; bars: number }> = {
-  alta: { title: "Previsione solida: i modelli concordano", bars: 3 },
-  media: { title: "Previsione abbastanza solida", bars: 2 },
-  bassa: { title: "Previsione incerta: ricontrolla più vicino alla partenza", bars: 1 },
+  alta: { title: "Confidenza alta · modelli concordi", bars: 3 },
+  media: { title: "Confidenza media", bars: 2 },
+  bassa: { title: "Confidenza bassa · ricontrolla prima di partire", bars: 1 },
 };
 
 export function worstLeg(c: Crossing): Leg | null {

@@ -28,14 +28,26 @@ npm test
 
 ## Come funziona
 
-Il sito legge le previsioni **direttamente dal database** (lo stesso `DATABASE_URL` del
-login), non dall'API su Render: niente attese quando il servizio gratuito è spento.
+Porto Torres–Genova usa il database delle previsioni e delle osservazioni AIS.
+Gli altri corridoi interrogano Open-Meteo sul server tramite `lib/server/corridors.ts`.
+Andata e ritorno riutilizzano le stesse richieste, con cache di tre ore. Le celle
+marine distanti più di 12 km vengono rifiutate. I dati del vento vengono associati
+per istante UTC. I limiti dei servizi esterni restano validi anche con la cache.
 
 - `lib/server/forecast.ts`: rotta, checkpoint orientati nel verso di navigazione, serie
   orarie dell'ensemble, corse dei prossimi 7 giorni.
 - `lib/forecast/crossing.ts`: calcolo della traversata (ETA per punto, interpolazione,
   indice di comfort) — come in `apps/api/app/crossing.py`, le direzioni si interpolano sul cerchio e l'arrivo ha un verdetto.
-- `data/orari.json`: orari di linea, inseriti a mano. Unica fonte degli orari.
+- `data/orari.json`: orario abituale della Porto Torres–Genova.
+- `data/calendario.json` contiene le date di Grimaldi Lines per Livorno e Barcellona.
+  I collegamenti ai PDF sono alla voce `fonti`. Per aggiornare le corse usare le date
+  di partenza locali e gli orari HH:MM-HH:MM. Le regole settimanali e i periodi di validità
+  delle altre linee sono in `lib/forecast/timetables.ts`. Dopo la scadenza del calendario
+  rimane possibile inserire gli orari del biglietto. Le simulazioni hanno etichetta distinta.
+- `lib/forecast/exposure.ts` integra il tempo sopra soglia interpolando linearmente
+  fra i passaggi. Se manca un punto d'onda, la durata non è disponibile.
+- `data/percorsi.json` contiene i riferimenti geografici indicativi. Dopo una modifica
+  rigenerare le carte con `npm run basemap` e verificare la costa con `npm test`.
 - `app/api/traversata`: calcolo per un orario qualsiasi (nave in ritardo).
 - `app/api/navi` + `lib/server/ships.ts` + `lib/ships/match.ts`: navi in rotta adesso, da
   [Open Waters AIS](https://openwaters.io/ais/) (accesso anonimo gratuito; `OPENWATERS_AIS_TOKEN`
@@ -64,15 +76,14 @@ login), non dall'API su Render: niente attese quando il servizio gratuito è spe
   per qualche decina di minuti, e allora la posizione è stimata. Senza navi in rotta, la carta
   mostra la posizione stimata dall'orario.
 - La copertura AIS dipende da ricevitori di volontari: buona su Porto Torres–Genova, assente
-  per esempio davanti a Olbia. Per questo le altre rotte non sono pubblicate: durata, percorso e
-  orari vanno prima misurati con `apps/api/scripts/measure_routes.py`.
+  per esempio davanti a Olbia. Le altre linee usano tracciati indicativi senza posizione AIS,
+  puntualità e avvisi account.
 - "Mare qui" (`/mare`) legge Open-Meteo direttamente dal server (cache 30 minuti, coordinate
   GPS arrotondate a 0,05° prima della richiesta). Il piano gratuito è non commerciale e ha limiti di richieste.
 - Partenze e arrivi reali (tabella `observed_sailing`) li scrive `apps/api/scripts/observe_sailings.py`
   dopo ogni refresh (passo in `refresh.yml`). Lo script crea la tabella se manca. Con le tracce a
   5 minuti gli orari sono giusti entro una decina di minuti.
-- Gli orari di linea sono quelli abituali indicati a mano: da confrontare con le tabelle
-  ufficiali delle compagnie.
+- Le eccezioni ai calendari vanno controllate con le compagnie.
 
 
 ## Account e verifiche manuali
@@ -86,7 +97,7 @@ istanza FastAPI dotata delle chiavi Stripe di test. Non servono per consultare l
 1. Prova entrambe le direzioni, cambia giorno e apri il collegamento in una nuova scheda.
    Ricalcola una partenza personalizzata e verifica che la condivisione mantenga l’orario.
 2. Sulla carta prova la tastiera e la selezione dalla lista. Controlla la corrispondenza
-   dei nove punti, dei grafici e del riepilogo. Verifica la distinzione tra stima e AIS.
+   dei punti di passaggio, dei grafici e del riepilogo. Verifica la distinzione tra stima e AIS.
 3. In Mare qui cambia porto e profilo, prova il GPS e controlla le viste a 48 e a 16 righe.
 4. Su un database di prova registra un utente, crea un avviso, esci, accedi e rimuovilo.
 5. Con `npm run build` e `npm start` visita una rotta e ricarica senza rete. Deve essere

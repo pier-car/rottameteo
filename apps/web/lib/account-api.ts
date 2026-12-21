@@ -3,9 +3,11 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/server/db";
-import { getBoard, PUBLIC_ROUTES } from "@/lib/server/forecast";
-import { crossingPath } from "@/lib/forecast/board";
+import { getBoard } from "@/lib/server/forecast";
+import { ROUTES, crossingPath } from "@/lib/forecast/board";
 import { fmtDayTime } from "@/lib/format";
+
+const PUBLIC_ROUTES = ROUTES.filter(r=>r.kind==="ais").map(r=>r.slug);
 
 async function userId() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -30,7 +32,7 @@ async function rules(id: string) {
      WHERE a.user_id = $1 AND r.slug = ANY($2) ORDER BY a.created_at DESC`,
     [id, PUBLIC_ROUTES],
   );
-  const board = rows.length ? await getBoard() : null;
+  const board = rows.length ? await getBoard(true) : null;
   return rows.map(rule => {
     const route = board?.routes.find(r => r.slug === rule.route_slug);
     const future = route?.trips.filter(t => Date.parse(t.departure) > (board?.generated ?? 0)) ?? [];

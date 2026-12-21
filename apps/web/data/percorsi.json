@@ -1,0 +1,79 @@
+{
+  "olbia-civitavecchia": [
+    ["Uscita Golfo di Olbia", 40.93, 9.62],
+    ["Est Tavolara", 40.95, 9.9],
+    ["Tirreno ovest", 41.15, 10.25],
+    ["Tirreno centro-ovest", 41.4, 10.7],
+    ["Tirreno centro", 41.65, 11.1],
+    ["Tirreno est", 41.9, 11.5],
+    ["Rada Civitavecchia", 42.05, 11.75]
+  ],
+  "olbia-livorno": [
+    ["Uscita Golfo di Olbia", 40.93, 9.62],
+    ["Sud-est di Capo Figari", 40.96, 9.73],
+    ["Nord Capo Figari", 41.2, 9.75],
+    ["Mar Tirreno nord-Sardegna", 41.7, 9.9],
+    ["Est Corsica", 42.2, 10.0],
+    ["Canale di Corsica", 42.7, 9.95],
+    ["Est di Capraia", 43.05, 10.05],
+    ["Mar Ligure / Toscana", 43.35, 10.15],
+    ["Rada Livorno", 43.52, 10.28]
+  ],
+  "cagliari-civitavecchia": [
+    ["Golfo di Cagliari", 39.15, 9.15],
+    ["Sud Capo Carbonara", 39.05, 9.5],
+    ["Mar Tirreno sud-Sardegna", 39.4, 10.0],
+    ["Tirreno sud", 39.9, 10.45],
+    ["Tirreno centro-sud", 40.4, 10.9],
+    ["Tirreno centro", 40.9, 11.25],
+    ["Tirreno nord", 41.45, 11.55],
+    ["Rada Civitavecchia", 42.05, 11.76]
+  ],
+  "cagliari-napoli": [
+    ["Golfo di Cagliari", 39.15, 9.15],
+    ["Sud Capo Carbonara", 39.05, 9.5],
+    ["Tirreno sud-ovest", 39.2, 10.1],
+    ["Tirreno sud", 39.5, 10.9],
+    ["Tirreno centro-sud", 39.85, 11.7],
+    ["Tirreno est", 40.2, 12.5],
+    ["Sud delle Isole Pontine", 40.5, 13.3],
+    ["Bocca Grande", 40.62, 13.99],
+    ["Rada Napoli", 40.78, 14.25]
+  ],
+  "cagliari-palermo": [
+    ["Golfo di Cagliari", 39.15, 9.15],
+    ["Sud Capo Carbonara", 39.0, 9.5],
+    ["Canale di Sardegna nord", 38.8, 10.1],
+    ["Mar Tirreno sud-ovest", 38.6, 10.8],
+    ["Tirreno meridionale", 38.45, 11.5],
+    ["Nord Isole Egadi", 38.3, 12.2],
+    ["Nord-ovest Sicilia", 38.25, 12.9],
+    ["Nord di Capo Gallo", 38.29, 13.33],
+    ["Rada Palermo", 38.21, 13.4]
+  ],
+  "olbia-genova": [
+    ["Uscita Golfo di Olbia", 40.93, 9.62],
+    ["Sud-est di Capo Figari", 40.96, 9.73],
+    ["Nord Capo Figari", 41.2, 9.7],
+    ["Tirreno settentrionale", 41.7, 9.87],
+    ["Est Corsica", 42.2, 9.85],
+    ["Canale di Corsica", 42.7, 9.8],
+    ["Est Capo Corso", 43.08, 9.67],
+    ["Nord Capo Corso", 43.27, 9.43],
+    ["Mar Ligure", 43.63, 9.18],
+    ["Avvicinamento Liguria", 44.05, 8.8],
+    ["Rada Genova", 44.35, 8.9]
+  ],
+  "porto-torres-barcellona": [
+    ["Rada Porto Torres", 40.87, 8.4],
+    ["Est Asinara", 41.1, 8.43],
+    ["Nord Asinara", 41.2, 8.3],
+    ["Ovest Asinara", 41.18, 8.06],
+    ["Mar di Sardegna", 40.95, 7.2],
+    ["Bacino algero-provenzale", 41.0, 6.0],
+    ["Mar Balearico Est", 41.1, 4.8],
+    ["Mar Balearico", 41.25, 3.6],
+    ["Avvicinamento Catalogna", 41.33, 2.6],
+    ["Rada Barcellona", 41.33, 2.19]
+  ]
+}

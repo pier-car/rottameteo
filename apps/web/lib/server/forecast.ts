@@ -1,17 +1,20 @@
-/** Lettura delle previsioni direttamente dal database (lo stesso che usa il login), senza
- * passare dall'API su Render: niente attese quando il servizio gratuito è spento. */
+/** Previsioni da Postgres per la linea AIS, da Open-Meteo per i percorsi indicativi. */
 
-import { ROUTES, summarizeSailings, type BoardRoute } from "@/lib/forecast/board";
+import { connection, ROUTES, summarizeSailings, type BoardRoute } from "@/lib/forecast/board";
 import { evaluateCrossing } from "@/lib/forecast/crossing";
 import { routeCompanies, upcomingDepartures } from "@/lib/forecast/schedule";
 import type { Checkpoint, RouteForecast, RouteInfo, Sailing, SeriesRow } from "@/lib/forecast/types";
 
+import { referenceRoute } from "@/lib/forecast/paths";
+import { getMarineSeries } from "./corridors";
 import { db } from "./db";
 
-/** Rotte pubblicate. Il database contiene altri corridoi, non ancora verificati. */
+/** Elenco condiviso per sitemap, generazione statica e API. */
 export const PUBLIC_ROUTES = ROUTES.map(r => r.slug);
 
 const DAYS_AHEAD = 7;
+const loadSeries = (route: RouteInfo, now: number) => connection(route.slug)?.kind === "ais"
+  ? getSeries(route.checkpoints.map(c => c.id)) : getMarineSeries(route.checkpoints,now);
 
 interface RouteRow {
   slug: string;
@@ -27,7 +30,9 @@ interface RouteRow {
 }
 
 export async function getRouteInfo(slug: string): Promise<RouteInfo | null> {
-  if (!(PUBLIC_ROUTES as readonly string[]).includes(slug)) return null;
+  const line = connection(slug);
+  if (!line) return null;
+  if (line.kind !== "ais") return referenceRoute(line);
   const pool = db();
   const { rows } = await pool.query<RouteRow>(
     `SELECT r.slug, r.display_name, r.direction, r.corridor_id,
@@ -150,12 +155,13 @@ export async function getSeries(checkpointIds: number[]) {
 export async function getRouteForecast(slug: string, nowMs = Date.now()): Promise<RouteForecast | null> {
   const route = await getRouteInfo(slug);
   if (!route) return null;
-  const { series, updatedAt, horizonEnd } = await getSeries(route.checkpoints.map((c) => c.id));
-  const from = nowMs - route.duration_min * 60_000;
-  const sailings: Sailing[] = upcomingDepartures(slug, from, DAYS_AHEAD + 1)
+  const { series, updatedAt, horizonEnd } = await loadSeries(route,nowMs);
+  const from = nowMs - 24 * 3_600_000;
+  const departures = upcomingDepartures(slug, from, DAYS_AHEAD + 1)
     .filter(d => d.departureMs <= nowMs + DAYS_AHEAD * 86_400_000 &&
-      d.departureMs + (d.durationMin ?? route.duration_min) * 60_000 > nowMs)
-    .map((d) => ({
+      d.departureMs + (d.durationMin ?? route.duration_min) * 60_000 > nowMs);
+  route.duration_min = departures.find(d=>d.departureMs > nowMs)?.durationMin ?? route.duration_min;
+  const sailings: Sailing[] = departures.map((d) => ({
     companies: d.companies,
     ships: d.ships,
     crossing: evaluateCrossing(route.checkpoints, series, d.departureMs, d.durationMin ?? route.duration_min),
@@ -164,17 +170,18 @@ export async function getRouteForecast(slug: string, nowMs = Date.now()): Promis
 }
 
 /** Traversata per un orario qualsiasi (nave in ritardo, corsa non in orario). */
-export async function getCrossingAt(slug: string, departureMs: number) {
+export async function getCrossingAt(slug: string, departureMs: number, duration?: number) {
   const route = await getRouteInfo(slug);
   if (!route) return null;
-  const { series } = await getSeries(route.checkpoints.map((c) => c.id));
-  return evaluateCrossing(route.checkpoints, series, departureMs, route.duration_min);
+  const { series } = await loadSeries(route, Date.now());
+  const slot = upcomingDepartures(slug, departureMs,1).find(d=>d.departureMs===departureMs);
+  return evaluateCrossing(route.checkpoints, series, departureMs, duration ?? slot?.durationMin ?? route.duration_min);
 }
 
 /** Un errore su una delle due direzioni non deve nascondere l'altra. */
-export async function getBoard() {
+export async function getBoard(onlyObserved = false) {
   const generated = Date.now();
-  const routes = await Promise.all(ROUTES.map(async (route): Promise<BoardRoute> => {
+  const routes = await Promise.all(ROUTES.filter(r=>!onlyObserved || r.kind==="ais").map(async (route): Promise<BoardRoute> => {
     const forecast = await getRouteForecast(route.slug, generated).catch(() => null);
     return { ...route, trips: summarizeSailings(forecast), updatedAt: forecast?.updated_at ?? null };
   }));

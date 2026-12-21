@@ -1,12 +1,9 @@
 import { ImageResponse } from "next/og";
 
-import { mapColor } from "@/lib/comfort";
-import { getRouteForecast } from "@/lib/server/forecast";
-import { fmtDayTime } from "@/lib/format";
-import { worstLeg } from "@/lib/verdict";
+import { connection } from "@/lib/forecast/board";
 
-// Un'immagine per rotta: un link condiviso su WhatsApp mostra la traversata e il mare
-// previsto, non una card generica (seo-rotte SKILL.md §6).
+// La pagina è statica. L’anteprima non deve attribuire a un link personalizzato
+// l’orario o le condizioni della prossima corsa.
 export const alt = "Previsione del mare sulla rotta del traghetto";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -14,10 +11,7 @@ export const revalidate = 1800;
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const forecast = await getRouteForecast(slug).catch(() => null);
-  const route = forecast?.route ?? null;
-  const next = forecast?.sailings.find((s) => new Date(s.crossing.departure).getTime() > Date.now());
-  const worst = next?.crossing.complete ? worstLeg(next.crossing) : null;
+  const route = connection(slug);
 
   return new ImageResponse(
     (
@@ -45,25 +39,8 @@ export default async function Image({ params }: { params: Promise<{ slug: string
             </div>
           )}
         </div>
-        <div style={{ display: "flex", alignItems: "center", fontSize: 42 }}>
-          {worst ? (
-            <>
-              <div
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 18,
-                  background: mapColor(worst.comfort_level ?? 1),
-                  marginRight: 20,
-                }}
-              />
-              <div style={{ display: "flex" }}>{next && fmtDayTime(next.crossing.departure)} · {worst.comfort_label?.toLowerCase()}</div>
-            </>
-          ) : (
-            <div style={{ display: "flex", color: "#9fb0bb" }}>
-              Onde, vento e temperatura lungo la rotta reale
-            </div>
-          )}
+        <div style={{ display: "flex", alignItems: "center", fontSize: 36 }}>
+          Onde, vento e comfort lungo la traversata
         </div>
       </div>
     ),

@@ -52,8 +52,9 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
   const ys = points.map((p) => p[1]);
   // Inquadratura: la rotta con un margine, nelle proporzioni della carta.
   const pad = 60;
-  const minY = Math.max(0, Math.min(...ys) - pad);
-  const maxY = Math.min(height, Math.max(...ys) + pad);
+  const regional = !labels.length;
+  const minY = regional ? 0 : Math.max(0, Math.min(...ys) - pad);
+  const maxY = regional ? height : Math.min(height, Math.max(...ys) + pad);
   const h = maxY - minY;
   const w = h * width / height;
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2 + 22;
@@ -177,8 +178,8 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
         );
       })}
 
-      <PortLabel x={points[0][0]} y={points[0][1]} name={origin} />
-      <PortLabel x={points[last][0]} y={points[last][1]} name={destination} />
+      <PortLabel width={width} regional={regional} x={points[0][0]} y={points[0][1]} name={origin} />
+      <PortLabel width={width} regional={regional} x={points[last][0]} y={points[last][1]} name={destination} />
 
       {vessels.map((v) => (
         <g key={v.key} pointerEvents="none">
@@ -242,14 +243,17 @@ export default function SeaMap({ geometry, legs, origin, destination, selected, 
   );
 }
 
-function PortLabel({ x, y, name }: { x: number; y: number; name: string }) {
+function PortLabel({ x, y, name, width, regional }: {
+  x: number; y: number; name: string; width: number; regional: boolean;
+}) {
   return (
     <text
       pointerEvents="none"
-      x={x + 11}
-      y={y + 4}
+      x={regional ? Math.min(width-86,Math.max(86,x)) : x + 11}
+      y={regional ? y-22 : y + 4}
+      textAnchor={regional ? "middle" : "start"}
       fill="#e9f0f3"
-      fontSize={17}
+      fontSize={regional ? 20 : 17}
       fontWeight={600}
       paintOrder="stroke"
       stroke="#08121a"

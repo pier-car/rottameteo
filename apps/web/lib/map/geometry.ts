@@ -1,11 +1,26 @@
 import type { MapGeometry } from "@/components/SeaMap";
 import type { Checkpoint } from "@/lib/forecast/types";
 
+import maps from "./coasts.json";
+import { mercator } from "./mercator";
 import { BASEMAP } from "./basemap";
 import { PLACE_LABELS, project } from "./project";
 
 /** Tutto ciò che serve alla carta, calcolato sul server: il browser riceve solo numeri. */
-export function mapGeometry(checkpoints: Checkpoint[]): MapGeometry {
+export function mapGeometry(checkpoints: Checkpoint[], corridor: string): MapGeometry {
+  const m = maps[corridor as keyof typeof maps];
+  if (m) {
+    const projection = { scale: m.scale, translate: m.translate as [number, number] };
+    return {
+      width: m.width,
+      height: m.height,
+      land: m.land,
+      projection,
+      points: checkpoints.map((p) => mercator(projection, p.lon, p.lat)),
+      grid: [],
+      labels: [],
+    };
+  }
   const grid: MapGeometry["grid"] = [];
   for (let lat = 41; lat <= 44; lat++) {
     const [x1, y] = project(6.5, lat);
