@@ -6,9 +6,9 @@ import { COMFORT_LEVELS } from "@/components/ui";
 import { comfortColor } from "@/lib/comfort";
 import { absoluteUrl } from "@/lib/site";
 
-const TITLE = "Glossario: onde, swell, periodo e scala Douglas";
+const TITLE = "Onde e scala Douglas in traghetto";
 const DESCRIPTION =
-  "Cosa significano altezza d'onda significativa, periodo, swell, scala Douglas, onda equivalente e confidenza nelle previsioni del mare, spiegati per chi deve prendere un traghetto.";
+  "Come leggere il meteo mare prima del viaggio in traghetto. Guida ad altezza delle onde, periodo, swell, scala Douglas e comfort a bordo.";
 
 export const metadata: Metadata = {
   title: TITLE,

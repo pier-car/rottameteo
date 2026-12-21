@@ -16,8 +16,8 @@ export default function ArticleShell({ path, title, description, children }: Art
   const jsonLd = [
     {
       "@context": "https://schema.org",
-      "@type": "Article",
-      headline: title,
+      "@type": path === "/chi-siamo" ? "AboutPage" : "WebPage",
+      name: title,
       description,
       url,
       inLanguage: "it",

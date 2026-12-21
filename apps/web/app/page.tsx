@@ -8,18 +8,26 @@ import { getBoard } from "@/lib/server/forecast";
 import { absoluteUrl } from "@/lib/site";
 
 export const revalidate = 300;
-export const metadata: Metadata = { alternates: { canonical: absoluteUrl("/") } };
+export const metadata: Metadata = {
+  alternates: { canonical: absoluteUrl("/") },
+  openGraph: {
+    title: "Bollettino di Rotta — Meteo mare e traghetti Sardegna",
+    description: "Scegli porti e orario per vedere il mare previsto lungo la traversata.",
+    siteName: "Bollettino di Rotta", type: "website", locale: "it_IT", url: absoluteUrl("/"),
+    images: [{ url: absoluteUrl("/traversata.webp"), alt: "Traghetto davanti alla costa al tramonto" }],
+  },
+};
 
 export default async function Home() {
   const board = await getBoard();
   return (
     <main className="flex-1">
       <section className="hero">
-        <Image src="/traversata.webp" alt="" fill preload unoptimized />
+        <Image src="/traversata.webp" alt="Traghetto davanti alla costa al tramonto" fill preload unoptimized />
         <div className="wrap">
           <p className="eyebrow">Traghetti da e per la Sardegna</p>
           <h1>Che mare troverai<br />in traghetto?</h1>
-          <p className="intro">Confronta i giorni, scegli la traversata e scopri dove e quando sentirai di più le onde.</p>
+          <p className="intro">Scegli i porti e l’orario del biglietto. Scopri dove e per quanto tempo è previsto mare mosso.</p>
         </div>
       </section>
 
@@ -36,7 +44,7 @@ export default async function Home() {
         </section>
         <section className="method">
           <p className="eyebrow">Come funziona</p>
-          <h2>Dal porto al mare aperto</h2>
+          <h2>Come nasce il Bollettino di Rotta</h2>
           <div className="grid gap-8 sm:grid-cols-3">
             <div>
               <Icon name="route" size={28} />

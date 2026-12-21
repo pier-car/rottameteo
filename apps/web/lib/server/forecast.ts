@@ -179,9 +179,9 @@ export async function getCrossingAt(slug: string, departureMs: number, duration?
 }
 
 /** Un errore su una delle due direzioni non deve nascondere l'altra. */
-export async function getBoard(onlyObserved = false) {
+export async function getBoard(onlyObserved = false, company?: string) {
   const generated = Date.now();
-  const routes = await Promise.all(ROUTES.filter(r=>!onlyObserved || r.kind==="ais").map(async (route): Promise<BoardRoute> => {
+  const routes = await Promise.all(ROUTES.filter(r => (!onlyObserved || r.kind === "ais") && (!company || r.company === company)).map(async (route): Promise<BoardRoute> => {
     const forecast = await getRouteForecast(route.slug, generated).catch(() => null);
     return { ...route, trips: summarizeSailings(forecast), updatedAt: forecast?.updated_at ?? null };
   }));

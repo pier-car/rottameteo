@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import MareQui from "@/components/mare/MareQui";
 import { absoluteUrl } from "@/lib/site";
 
-const TITLE = "Mare adesso: onde e vento dove sei, per la tua barca";
+const TITLE = "Meteo mare oggi e domani dove sei";
 const DESCRIPTION =
-  "Onda e vento nelle prossime 48 ore nel punto dove ti trovi o in un porto della Sardegna, Liguria, Toscana e Corsica, con la finestra più tranquilla per uscire in barca.";
+  "Previsioni di vento e onde per le prossime 48 ore nella tua posizione e nei porti di Sardegna, Liguria, Toscana e Corsica.";
 
 export const metadata: Metadata = {
   title: TITLE,
