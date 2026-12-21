@@ -22,7 +22,9 @@ export async function GET(request: Request, { params }: Params) {
     const headers = new Headers({
       "Content-Type": name.endsWith(".mp4") ? "video/mp4" : "image/jpeg",
       "Content-Length": String(length), "Accept-Ranges":"bytes", "X-Robots-Tag":"noindex",
-      "Cache-Control": range ? "private, no-store" : "public, max-age=0, s-maxage=" + ttl,
+      // Una risposta MP4 completa nella cache condivisa può nascondere le successive
+      // richieste Range del lettore. Riserviamo la cache CDN alle immagini.
+      "Cache-Control": range || name.endsWith(".mp4") ? "private, no-store" : "public, max-age=0, s-maxage=" + ttl,
     });
     if (range) headers.set("Content-Range", "bytes " + start + "-" + end + "/" + size);
     const init = {headers, status: range ? 206 : 200};
