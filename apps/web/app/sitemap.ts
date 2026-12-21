@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/server/db";
 import { PUBLIC_ROUTES } from "@/lib/server/forecast";
+import { operators, operatorPath } from "@/lib/forecast/presentation";
 import { SITE_URL } from "@/lib/site";
 
 export const revalidate = 1800;
@@ -22,6 +23,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: `${SITE_URL}/`, changeFrequency: "daily", priority: 1 },
     { url: `${SITE_URL}/rotte`, changeFrequency: "daily", priority: 0.8 },
+    ...operators.map(o => ({ url: SITE_URL + operatorPath(o.slug) })),
     ...PUBLIC_ROUTES.map(slug => ({
       url: `${SITE_URL}/rotte/${slug}`, lastModified: last.get(slug), changeFrequency: "hourly" as const, priority: 0.9,
     })),

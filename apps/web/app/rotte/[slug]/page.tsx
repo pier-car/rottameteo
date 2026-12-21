@@ -7,11 +7,12 @@ import RouteView from "@/components/forecast/RouteView";
 import Recommended from "@/components/Recommended";
 import type { RouteForecast } from "@/lib/forecast/types";
 import { punctualSentence, type PunctualRow, shipName, summarize } from "@/lib/forecast/punctuality";
+import { operatorPath, operators, routeMetadata, routeSummary } from "@/lib/forecast/presentation";
 import { connection } from "@/lib/forecast/board";
 import { habitualDepartures } from "@/lib/forecast/schedule";
 import { fmtDuration } from "@/lib/format";
 import { mapGeometry } from "@/lib/map/geometry";
-import { getRouteForecast, getRouteInfo, PUBLIC_ROUTES } from "@/lib/server/forecast";
+import { getRouteForecast, PUBLIC_ROUTES } from "@/lib/server/forecast";
 import { getPunctuality } from "@/lib/server/observed";
 import { absoluteUrl, ORGANIZATION_ID, SITE_URL } from "@/lib/site";
 
@@ -23,33 +24,26 @@ export function generateStaticParams() {
   return PUBLIC_ROUTES.map((slug) => ({ slug }));
 }
 
-async function loadInfo(slug: string) {
-  try {
-    return await getRouteInfo(slug);
-  } catch {
-    return null;
-  }
-}
-
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const route = await loadInfo(slug);
+  const route = connection(slug);
   if (!route) return {};
-  const title = `Meteo traghetto ${route.origin} ${route.destination}: onde, vento e comfort`;
-  const description = `Previsione del mare per i traghetti ${route.origin} – ${route.destination}${route.companies.length ? ` (${route.companies.join(", ")})` : ""}: onda e vento ora per ora lungo la rotta, confronto dei prossimi giorni e calcolo su orario personalizzato.`;
+  const { title, description } = routeMetadata(route);
   const url = absoluteUrl(`/rotte/${route.slug}`);
   return {
     title: { absolute: `${title} — Bollettino di Rotta` },
     description,
     alternates: { canonical: url },
-    openGraph: { title, description, url, type: "website", locale: "it_IT" },
+    openGraph: { title, description, url, siteName: "Bollettino di Rotta", type: "website", locale: "it_IT" },
     twitter: { card: "summary_large_image", title, description },
   };
 }
 
 export default async function RoutePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  if (!(PUBLIC_ROUTES as readonly string[]).includes(slug)) notFound();
+  const line = connection(slug);
+  if (!line) notFound();
+  const operator = operators.find(o => o.name === line.company);
 
   let forecast: RouteForecast | null = null;
   try {
@@ -62,14 +56,14 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
   if (!forecast) {
     return (
       <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-12">
-        <h1 className="font-display text-3xl font-semibold">Previsioni in aggiornamento</h1>
-        <p className="mt-3 text-ink-muted">Non riusciamo a caricare questa rotta. Riprova più tardi o consulta <Link className="underline" href="/mare">Mare qui</Link>.</p>
+        <h1 className="font-display text-3xl font-semibold">Meteo traghetto {line.origin} → {line.destination}</h1>
+        <p className="mt-3 text-ink-muted">Previsioni in aggiornamento. Al momento non abbiamo dati per questa traversata. Riprova tra qualche minuto.</p>
+        <p className="mt-3"><a className="underline" href={line.source}>Orari ufficiali {line.company}</a> · <Link className="underline" href="/rotte">Tutte le rotte</Link></p>
       </main>
     );
   }
 
   const { route, sailings, updated_at, horizon_end } = forecast;
-  const line = connection(slug)!;
   const observed = line.kind==="ais" ? await getPunctuality(route.slug,route.duration_min) : [];
   const ships = [...new Set(observed.map((r) => shipName(r.ship_name)).filter((n) => n !== "Nave di linea"))];
   const url = absoluteUrl(`/rotte/${route.slug}`);
@@ -134,8 +128,8 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
 
       <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div>
-          <p className="eyebrow mb-2 mt-4">Meteo traghetto</p>
-          <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">
+          <h1 className="font-display mt-4 text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">
+            <span className="eyebrow mb-2 flex w-fit">Meteo traghetto</span>{" "}
             {route.origin} → {route.destination}
           </h1>
           <p className="tabular mt-1.5 text-sm text-ink-muted">
@@ -193,6 +187,11 @@ export default async function RoutePage({ params }: { params: Promise<{ slug: st
       </section>
 
       <Faq route={route} observed={observed} />
+      <nav className="mt-10 flex flex-wrap gap-x-7 gap-y-4 border-t border-border pt-6" aria-label="Altre previsioni">
+        <Link className="action" href={`/rotte/${line.opposite}`}>Meteo {route.destination} → {route.origin}</Link>
+        {operator && <Link className="action" href={operatorPath(operator.slug)}>Meteo traghetti {operator.name}</Link>}
+        <Link className="action" href="/rotte">Confronta tutte le rotte</Link>
+      </nav>
 
       {line.kind==="ais" && <Recommended />}
     </main>
@@ -248,10 +247,12 @@ function Faq({ route, observed }: { route: RouteForecast["route"]; observed: Pun
           </div>
         )}
         <div>
-          <dt className="font-medium">Come sarà il mare stanotte?</dt>
+          <dt className="font-medium">Come sarà il mare tra {route.origin} e {route.destination}?</dt>
           <dd className="mt-1 text-ink-muted">
-            Seleziona un orario o inserisci quello del biglietto per vedere le condizioni previste lungo il percorso.
-            {line.simulation && " Le ore proposte sono esempi e non confermano una partenza."}
+            {routeSummary(line)}{" "}
+            La carta segue la nave da {route.origin} verso {route.destination}.
+            Se viaggi di notte, controlla anche le ore dopo mezzanotte. La barra sotto la previsione indica
+            il tempo stimato con onde pari o superiori alla soglia scelta.
           </dd>
         </div>
         <div>

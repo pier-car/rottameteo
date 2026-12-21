@@ -6,6 +6,7 @@ import Link from "next/link";
 import SiteNav from "@/components/SiteNav";
 import { Wordmark } from "@/components/Icons";
 import ServiceWorker from "@/components/ServiceWorker";
+import TrafficFooter from "@/components/Traffic";
 import { SAIL_AND_CLEAN_URL } from "@/components/Recommended";
 import { ORGANIZATION_ID, SITE_URL, WEBSITE_ID } from "@/lib/site";
 
@@ -19,11 +20,12 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Bollettino di Rotta — il mare sulla traversata, punto per punto",
+    default: "Bollettino di Rotta — Meteo mare e traghetti Sardegna",
     template: "%s — Bollettino di Rotta",
   },
   description:
-    "Previsioni meteo-marine lungo le rotte dei traghetti da e per la Sardegna: onde, vento e comfort stimati su più punti, all'ora in cui la nave ci passa.",
+    "Controlla il meteo lungo la rotta del tuo traghetto da e per la Sardegna. Scopri dove, a che ora e per quanto tempo è previsto mare mosso.",
+  applicationName: "Bollettino di Rotta",
   openGraph: { siteName: "Bollettino di Rotta", locale: "it_IT", type: "website" },
 };
 
@@ -35,6 +37,7 @@ const organizationJsonLd = {
       "@id": ORGANIZATION_ID,
       name: "Bollettino di Rotta",
       url: `${SITE_URL}/`,
+      logo: `${SITE_URL}/icons/icon-512.png`,
       description:
         "Previsioni meteo-marine lungo le rotte dei traghetti da e per la Sardegna.",
     },
@@ -92,6 +95,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 Consigliato: Sail&amp;Clean
               </a>
             </nav>
+            <TrafficFooter />
             <p>
               Previsioni elaborate da dati{" "}
               <a

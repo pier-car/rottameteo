@@ -7,18 +7,11 @@ import { comfortColor } from "@/lib/comfort";
 import { crossingPath, type BoardRoute } from "@/lib/forecast/board";
 import { fmtDayTime, fmtTime, fmt1 } from "@/lib/format";
 import { dayLabel, fmtKn } from "@/lib/verdict";
+import { useMinute } from "./useMinute";
+import { operators, operatorPath } from "@/lib/forecast/presentation";
 import WeekChart from "./WeekChart";
 import NextSailingCard from "./NextSailingCard";
 
-const subscribe = (notify: () => void) => {
-  const timer = setInterval(notify, 30_000);
-  document.addEventListener("visibilitychange", notify);
-  return () => {
-    clearInterval(timer);
-    document.removeEventListener("visibilitychange", notify);
-  };
-};
-const minute = () => Math.floor(Date.now() / 60_000) * 60_000;
 const date = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", timeZone: "Europe/Rome" });
 
 type Props = { routes: BoardRoute[]; generated: number; compare?: boolean };
@@ -41,7 +34,7 @@ function favourite() {
 }
 
 export default function DepartureBoard({ routes, generated, compare = false }: Props) {
-  const now = useSyncExternalStore(subscribe, minute, () => generated);
+  const now = useMinute(generated);
   const explicit = useSyncExternalStore(listen, routeChoice, () => null);
   const preferred = useSyncExternalStore(listen, favourite, () => null);
   const [warning, setWarning] = useState(false);
@@ -255,13 +248,13 @@ export default function DepartureBoard({ routes, generated, compare = false }: P
                   </span>
                   <small>
                     {r.kind === "ais"
-                      ? "Tracciato AIS e puntualità"
+                      ? "Tirrenia · Posizione e puntualità"
                       : r.kind === "seasonal"
-                        ? "Stagionale · simulazione"
+                        ? "GNV · Simulazione stagionale"
                         : r.simulation
-                          ? "Simulazione su orario"
+                          ? "Tirrenia · Simulazione su orario"
                           : r.kind === "direct"
-                            ? "Solo corse dirette"
+                            ? "Grimaldi Lines · Solo dirette"
                             : "Calendario Grimaldi Lines"}
                   </small>
                 </Link>
@@ -276,6 +269,11 @@ export default function DepartureBoard({ routes, generated, compare = false }: P
               </div>
             ))}
         </div>
+        <nav className="mt-4 flex flex-wrap gap-x-7 gap-y-4 border-t border-border pt-5" aria-label="Previsioni per compagnia">
+          {operators.map(o => <Link className="action" key={o.slug} href={operatorPath(o.slug)}>
+            Meteo traghetti {o.name} <Icon name="arrow" size={17} />
+          </Link>)}
+        </nav>
       </section>
     </div>
   );
